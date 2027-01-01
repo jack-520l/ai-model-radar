@@ -28,6 +28,8 @@ FEATURE_KEYS = (
     "json_instruct",
     "speed_cost",
 )
+# 9 项能力评测项（剔除价格项 speed_cost），用于准确统计官方盲测覆盖项数 x/9
+BLIND_FEATURE_KEYS = tuple(k for k in FEATURE_KEYS if k != "speed_cost")
 
 
 def utc_now_iso() -> str:
@@ -239,29 +241,34 @@ class RadarDB:
                     ),
                 )
 
-            news_count = conn.execute("SELECT COUNT(*) FROM news_items").fetchone()[0]
-            if news_count == 0:
-                for item in INITIAL_NEWS:
-                    key = compute_dedup_key(item["url"], item["title"])
-                    conn.execute(
-                        """
-                        INSERT OR IGNORE INTO news_items (
-                            dedup_key, title, summary, url, source_name,
-                            category, tags_json, published_at, collected_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            key,
-                            item["title"],
-                            item["summary"],
-                            item["url"],
-                            item["source_name"],
-                            item["category"],
-                            json.dumps(item["tags"], ensure_ascii=False),
-                            item["published_at"],
-                            now,
-                        ),
-                    )
+            for item in INITIAL_NEWS:
+                key = compute_dedup_key(item["url"], item["title"])
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO news_items (
+                        dedup_key, title, summary, url, source_name,
+                        category, tags_json, published_at, collected_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        key,
+                        item["title"],
+                        item["summary"],
+                        item["url"],
+                        item["source_name"],
+                        item["category"],
+                        json.dumps(item["tags"], ensure_ascii=False),
+                        item["published_at"],
+                        now,
+                    ),
+                )
+            conn.execute(
+                """
+                UPDATE news_items
+                SET category = '站内公告', source_name = 'AI大模型雷达 · 站内公告'
+                WHERE title LIKE '榜单已支持双层权威溯源%'
+                """
+            )
 
             conn.execute(
                 "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
@@ -334,7 +341,7 @@ class RadarDB:
             dims["efficiency"] = round(cost_score, 1)
             feats["speed_cost"] = round(cost_score, 1)
             ev_entry = {
-                "source": "live",
+                "source": "api_price",
                 "board": "OpenRouter 标准定价",
                 "detail": f"输入 ${input_price:.2f}/M · 输出 ${output_price:.2f}/M",
                 "matched_variant": matched_id,
@@ -342,7 +349,7 @@ class RadarDB:
             ev["dim_efficiency"] = ev_entry
             ev["speed_cost"] = ev_entry
 
-            verified_count = sum(1 for k in FEATURE_KEYS if ev.get(k, {}).get("source") == "live")
+            verified_count = sum(1 for k in BLIND_FEATURE_KEYS if ev.get(k, {}).get("source") == "live")
             updates = [
                 "input_price = ?",
                 "output_price = ?",
@@ -419,6 +426,65 @@ class RadarDB:
                     data_source,
                     utc_now_iso(),
                     model_id,
+                ),
+            )
+            return cur.rowcount > 0
+
+    def restore_model_snapshot(self, model: dict[str, Any]) -> bool:
+        """在无状态云端构建中预载入上次成功同步的模型评分与定价，防止某源 429 失败时丢失历史有效数据。"""
+        mid = model.get("id")
+        if not mid:
+            return False
+        dims = model.get("dimensions") or {}
+        feats = model.get("features") or {}
+        ev = model.get("evidence") or {}
+        if not any(v is not None for v in dims.values()):
+            return False
+        # 兼容旧快照：将价格项 source 规范化为 api_price 并按 9 项能力重算 verified_count
+        for pk in ("speed_cost", "dim_efficiency"):
+            if isinstance(ev.get(pk), dict) and ev[pk].get("source") == "live":
+                ev[pk]["source"] = "api_price"
+        v_count = sum(1 for k in BLIND_FEATURE_KEYS if (ev.get(k) or {}).get("source") == "live")
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE models
+                SET input_price = COALESCE(?, input_price),
+                    output_price = COALESCE(?, output_price),
+                    price_source = CASE WHEN ? != '' THEN ? ELSE price_source END,
+                    openrouter_matched_id = CASE WHEN ? != '' THEN ? ELSE openrouter_matched_id END,
+                    arena_elo = ?,
+                    arena_votes = ?,
+                    arena_rank = ?,
+                    arena_publish_date = ?,
+                    arena_matched_name = ?,
+                    dimensions_json = ?,
+                    features_json = ?,
+                    evidence_json = ?,
+                    verified_count = ?,
+                    data_source = ?,
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    model.get("input_price"),
+                    model.get("output_price"),
+                    model.get("price_source") or "",
+                    model.get("price_source") or "",
+                    model.get("openrouter_matched_id") or "",
+                    model.get("openrouter_matched_id") or "",
+                    model.get("arena_elo"),
+                    int(model.get("arena_votes") or 0),
+                    model.get("arena_rank"),
+                    model.get("arena_publish_date") or "",
+                    model.get("arena_matched_name") or "",
+                    json.dumps(dims, ensure_ascii=False),
+                    json.dumps(feats, ensure_ascii=False),
+                    json.dumps(ev, ensure_ascii=False),
+                    v_count,
+                    model.get("data_source") or "上次成功快照保留",
+                    model.get("updated_at") or utc_now_iso(),
+                    mid,
                 ),
             )
             return cur.rowcount > 0

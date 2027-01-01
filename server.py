@@ -147,9 +147,12 @@ def make_handler(db: RadarDB, collector: AutoCollector, port: int):
             qs = parse_qs(parsed.query)
 
             if path == "/api/bootstrap":
+                models_out = db.get_all_models()
+                score_dates = [m.get("arena_publish_date") for m in models_out if m.get("arena_publish_date")]
+                sync_state = collector.get_sync_state()
                 self._send_json(
                     {
-                        "models": db.get_all_models(),
+                        "models": models_out,
                         "dimensions": DIMENSIONS,
                         "features": FEATURES,
                         "presets": PRESETS,
@@ -161,7 +164,11 @@ def make_handler(db: RadarDB, collector: AutoCollector, port: int):
                         "sources": db.get_sources(),
                         "logs": db.get_recent_logs(24),
                         "settings": db.get_settings(),
-                        "sync_state": collector.get_sync_state(),
+                        "sync_state": sync_state,
+                        "data_timestamps": {
+                            "score_date": max(score_dates) if score_dates else "",
+                            "live_updated_at": sync_state.get("last_sync_at") or "",
+                        },
                         "summary_stats": build_summary_stats(db),
                         "access_info": detect_lan_urls(port),
                         "public_info": PUBLIC_SITE_INFO,

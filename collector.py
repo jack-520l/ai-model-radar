@@ -19,13 +19,104 @@ from urllib.parse import urlparse
 
 import requests
 
-from database import FEATURE_KEYS, RadarDB, utc_now_iso
+from database import BLIND_FEATURE_KEYS, FEATURE_KEYS, RadarDB, utc_now_iso
 from seed_data import LMARENA_BOARDS_META
 
 HTTP_HEADERS = {
     "User-Agent": "AIModelRadar/4.0 (+http://127.0.0.1:8765; local-aggregator)",
     "Accept": "application/json, application/xml, text/xml, application/rss+xml, */*;q=0.8",
 }
+
+AI_LLM_KEYWORDS = (
+    "大模型", "人工智能", "多模态", "智能体", "推理模型", "开源模型", "基座模型", "提示词", "微调", "算力", "芯片",
+    "llm", "large language model", "foundation model", "ai ", " ai", "agi", "vlm", "mllm", "rag", "mcp",
+    "openai", "chatgpt", "gpt-", "gpt ", "sora", "codex",
+    "anthropic", "claude", "opus", "sonnet", "haiku", "fable",
+    "google ai", "deepmind", "gemini", "gemma", "veo", "imagen",
+    "deepseek", "深度求索", "qwen", "通义", "千问", "glm-", "glm ", "智谱",
+    "kimi", "moonshot", "月之暗面", "豆包", "doubao", "dola seed", "seed-2", "seed2",
+    "混元", "hunyuan", "hy4", "文心", "ernie", "mimo", "minimax", "阶跃星辰", "stepfun", "step-5", "step 5",
+    "grok", "xai", "llama", "muse wonder", "muse spark", "muse glimmer", "mistral", "mixtral", "mai-code",
+    "huggingface", "hugging face", "openrouter", "lmarena", "chatbot arena", "swe-bench", "gpqa", "benchmark",
+    "transformer", "diffusion", "token", "agentic", "coding agent", "vllm", "ollama", "lora", "rlhf", "grpo", "moe",
+)
+
+DEDICATED_AI_SOURCES = (
+    "lmarena",
+    "openrouter",
+    "hugging face",
+    "openai",
+    "站内公告",
+)
+
+SUMMARY_BOILERPLATE_RE = re.compile(
+    r"(?:点击查看原文|查看原文|阅读原文|查看详情|read\s+more|continue\s+reading)\s*[>»→…\.]*$",
+    flags=re.I,
+)
+
+
+def is_ai_llm_relevant(title: str, summary: str = "", source_name: str = "", category: str = "") -> bool:
+    """过滤与 AI 大模型无关的泛科技/运维资讯，保留专职 AI 源与站内公告。"""
+    if category == "站内公告":
+        return True
+    src_low = (source_name or "").lower()
+    if any(ds in src_low for ds in DEDICATED_AI_SOURCES):
+        return True
+    blob = f" {title} {summary} ".lower()
+    return any(kw in blob for kw in AI_LLM_KEYWORDS)
+
+
+def clean_summary_text(text: str) -> str:
+    """清理 HTML 残留与“点击查看原文>”等无意义占位尾巴，无有效摘要时返回空字符串。"""
+    cleaned = strip_html(text)
+    cleaned = SUMMARY_BOILERPLATE_RE.sub("", cleaned).strip(" \t\r\n-—|·:：")
+    if re.fullmatch(r"(?:点击查看原文|查看原文|阅读原文)\s*[>»→]*", cleaned, flags=re.I):
+        return ""
+    if re.fullmatch(r"来自 .+ 的最新资讯更新[。.]?", cleaned):
+        return ""
+    return cleaned
+
+
+def fetch_with_429_retry(
+    url: str,
+    *,
+    params: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+    timeout: tuple[float, float] = (6, 12),
+    max_retries: int = 3,
+    base_delay: float = 1.5,
+) -> requests.Response:
+    """带 HTTP 429（及 502/503/504 / 读超时）指数退避重试的请求封装。"""
+    last_exc: Exception | None = None
+    for attempt in range(max_retries + 1):
+        try:
+            resp = requests.get(url, params=params, headers=headers or HTTP_HEADERS, timeout=timeout)
+            if resp.status_code == 429:
+                if attempt < max_retries:
+                    retry_after = resp.headers.get("Retry-After")
+                    delay = base_delay * (2 ** attempt)
+                    if retry_after:
+                        try:
+                            delay = max(1.0, min(15.0, float(retry_after)))
+                        except ValueError:
+                            pass
+                    time.sleep(delay)
+                    continue
+                resp.raise_for_status()
+            if resp.status_code in (502, 503, 504) and attempt < max_retries:
+                time.sleep(base_delay * (attempt + 1))
+                continue
+            resp.raise_for_status()
+            return resp
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+            last_exc = exc
+            if attempt < max_retries:
+                time.sleep(base_delay * (attempt + 1))
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+    raise RuntimeError(f"请求失败：{url}")
 
 TAG_RULES: list[tuple[str, list[str]]] = [
     ("OpenAI", ["openai", "chatgpt", "gpt-5", "gpt-6", "o3", "o4", "astra", "sora"]),
@@ -341,13 +432,13 @@ def synthesize_model_scores(
     else:
         apply_fallback("json_instruct")
 
-    # 10. API 成本友好度
+    # 10. API 成本友好度（独立标记为 api_price，不计入官方盲测覆盖项数，分值算法不变）
     in_p = model.get("input_price")
     out_p = model.get("output_price")
     if model.get("openrouter_matched_id") and in_p is not None and out_p is not None:
         features["speed_cost"] = compute_cost_score(float(in_p), float(out_p))
         evidence["speed_cost"] = {
-            "source": "live",
+            "source": "api_price",
             "board": "OpenRouter 标准定价",
             "matched_variant": model["openrouter_matched_id"],
             "detail": f"输入 ${float(in_p):.2f}/M · 输出 ${float(out_p):.2f}/M",
@@ -355,7 +446,11 @@ def synthesize_model_scores(
     elif in_p is not None and out_p is not None:
         features["speed_cost"] = compute_cost_score(float(in_p), float(out_p))
         psrc = model.get("price_source") or "厂商官方云平台公开定价"
-        evidence["speed_cost"] = _fmt_ev_external(psrc, f"输入 ${float(in_p):.2f}/M · 输出 ${float(out_p):.2f}/M")
+        evidence["speed_cost"] = {
+            "source": "api_price",
+            "board": psrc,
+            "detail": f"输入 ${float(in_p):.2f}/M · 输出 ${float(out_p):.2f}/M",
+        }
     else:
         features["speed_cost"] = 72.0
         evidence["speed_cost"] = _fmt_ev_external("行业中位成本基线", "暂无公开 API 单价，按中位成本参与综合排名")
@@ -443,9 +538,9 @@ def synthesize_model_scores(
     dimensions["efficiency"] = features["speed_cost"]
     evidence["dim_efficiency"] = evidence["speed_cost"]
 
-    # 汇总该模型使用到的所有非 LMArena 补充测试集名称（供首页一眼看清）
+    # 汇总该模型使用到的所有非 LMArena 补充测试集名称（仅统计 9 项能力评测，供首页一眼看清）
     ext_sources: list[str] = []
-    for k in FEATURE_KEYS:
+    for k in BLIND_FEATURE_KEYS:
         ev_k = evidence.get(k) or {}
         if ev_k.get("source") in ("external_bench", "unsupported"):
             bname = ev_k.get("board") or ""
@@ -480,7 +575,7 @@ def synthesize_model_scores(
         evidence["_verify_config"] = "text_style_control"
         evidence["_verify_model"] = primary["model_name"]
 
-    verified_count = sum(1 for k in FEATURE_KEYS if evidence.get(k, {}).get("source") == "live")
+    verified_count = sum(1 for k in BLIND_FEATURE_KEYS if evidence.get(k, {}).get("source") == "live")
     return {
         "arena_elo": int(overall["raw_val"]) if overall else None,
         "arena_votes": int(overall["votes"]) if overall else (int(primary["votes"]) if primary else 0),
@@ -593,13 +688,16 @@ def parse_rss_bytes(content: bytes, source_name: str, category_hint: str = "行�
                 pub_raw = (child.text or "").strip()
         if not title:
             continue
+        summary = clean_summary_text(summary)
         if len(summary) > 220:
             summary = summary[:217].rstrip() + "..."
+        if not is_ai_llm_relevant(title, summary, source_name, category_hint):
+            continue
         category, tags = classify_and_tag(title, summary, category_hint)
         items.append(
             {
                 "title": title,
-                "summary": summary or f"来自 {source_name} 的最新资讯更新。",
+                "summary": summary,
                 "url": link or "#",
                 "source_name": source_name,
                 "category": category,
@@ -704,7 +802,11 @@ class AutoCollector:
         except Exception as exc:
             ms = int((time.perf_counter() - t0) * 1000)
             short_err = str(exc).strip().splitlines()[0][:140] or exc.__class__.__name__
-            self.db.update_source_status(sid, sname, status="error", message=f"暂不可达或解析失败：{short_err}", duration_ms=ms)
+            if "429" in short_err:
+                err_msg = f"触发 429 限流，延时重试后仍失败（已保留上次成功数据）：{short_err}"
+            else:
+                err_msg = f"暂不可达或解析失败（已保留上次成功数据）：{short_err}"
+            self.db.update_source_status(sid, sname, status="error", message=err_msg, duration_ms=ms)
             return {"id": sid, "status": "error", "new_items": 0, "metrics_updated": 0, "duration_ms": ms}
 
     def run_collection_sync(self) -> dict[str, Any]:
@@ -756,21 +858,19 @@ class AutoCollector:
         return {"ok_count": ok_count, "err_count": err_count, "new_items": total_new, "metrics_updated": total_metrics}
 
     def fetch_rss_source(self, url: str, source_name: str, category_hint: str) -> list[dict[str, Any]]:
-        resp = requests.get(url, headers=HTTP_HEADERS, timeout=(6, 12))
-        resp.raise_for_status()
+        resp = fetch_with_429_retry(url, headers=HTTP_HEADERS, timeout=(6, 12), max_retries=3, base_delay=1.5)
         head_sample = resp.content[:300].lstrip().lower()
         if head_sample.startswith(b"<!doctype html") or head_sample.startswith(b"<html"):
             raise ValueError("目标站点当前返回了 HTML 网页而非 RSS XML（可能已关闭订阅或更换地址）")
-        return parse_rss_bytes(resp.content, source_name, category_hint=category_hint, limit=15)
+        return parse_rss_bytes(resp.content, source_name, category_hint=category_hint, limit=25)
 
     def fetch_hn_algolia(self, url: str, source_name: str) -> list[dict[str, Any]]:
-        resp = requests.get(url, headers=HTTP_HEADERS, timeout=(4, 7))
-        resp.raise_for_status()
+        resp = fetch_with_429_retry(url, headers=HTTP_HEADERS, timeout=(5, 10), max_retries=3, base_delay=1.5)
         data = resp.json()
         items: list[dict[str, Any]] = []
-        for hit in data.get("hits", [])[:14]:
+        for hit in data.get("hits", [])[:20]:
             title = (hit.get("title") or "").strip()
-            if not title:
+            if not title or not is_ai_llm_relevant(title, "", source_name):
                 continue
             story_url = hit.get("url") or f"https://news.ycombinator.com/item?id={hit.get('objectID', '')}"
             summary = f"Hacker News 社区热议（{hit.get('points') or 0} 赞 / {hit.get('num_comments') or 0} 条讨论）。"
@@ -786,11 +886,12 @@ class AutoCollector:
                     "published_at": normalize_datetime(hit.get("created_at")),
                 }
             )
+            if len(items) >= 14:
+                break
         return items
 
     def fetch_openrouter_models(self, url: str, source_name: str) -> tuple[list[dict[str, Any]], int]:
-        resp = requests.get(url, headers=HTTP_HEADERS, timeout=(4, 9))
-        resp.raise_for_status()
+        resp = fetch_with_429_retry(url, headers=HTTP_HEADERS, timeout=(5, 12), max_retries=3, base_delay=1.5)
         remote_models = resp.json().get("data") or []
         if not isinstance(remote_models, list):
             return [], 0
@@ -892,8 +993,7 @@ class AutoCollector:
         used_host = "https://huggingface.co"
         for candidate in urls_to_try:
             try:
-                resp = requests.get(candidate, headers=HTTP_HEADERS, timeout=(4, 7))
-                resp.raise_for_status()
+                resp = fetch_with_429_retry(candidate, headers=HTTP_HEADERS, timeout=(5, 10), max_retries=2, base_delay=1.5)
                 parsed = resp.json()
                 if isinstance(parsed, list):
                     data = parsed
@@ -935,18 +1035,16 @@ class AutoCollector:
             "offset": "0",
             "length": "100",
         }
-        last_exc: Exception | None = None
-        for attempt in range(2):
-            try:
-                resp = requests.get("https://datasets-server.huggingface.co/filter", params=params, headers=HTTP_HEADERS, timeout=(5, 14))
-                resp.raise_for_status()
-                rows = resp.json().get("rows") or []
-                return meta["id"], normalize_board_rows(rows, is_agent=(cfg == "agent"))
-            except Exception as exc:
-                last_exc = exc
-                if attempt == 0:
-                    time.sleep(0.8)
-        raise last_exc or RuntimeError("LMArena 请求失败")
+        resp = fetch_with_429_retry(
+            "https://datasets-server.huggingface.co/filter",
+            params=params,
+            headers=HTTP_HEADERS,
+            timeout=(5, 14),
+            max_retries=3,
+            base_delay=2.0,
+        )
+        rows = resp.json().get("rows") or []
+        return meta["id"], normalize_board_rows(rows, is_agent=(cfg == "agent"))
 
     def fetch_lmarena_hf(self, source_name: str) -> tuple[list[dict[str, Any]], int]:
         boards: dict[str, dict[str, dict[str, Any]]] = {}

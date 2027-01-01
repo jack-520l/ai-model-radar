@@ -1,7 +1,21 @@
-/* AI大模型雷达 V5 — 免费公网公开版 (GitHub Pages + Actions 自动采集) & 本地多端双模式无缝兼容 */
+/* AI大模型雷达 V5.1 — 9 项盲测精准溯源、双价 10 万字换算、三态加载与公网/本地双模式 */
 (() => {
   const COMPARE_COLORS = ["#2563eb", "#0d9488", "#d97706", "#db2777"];
   const USD_TO_CNY = 7.2;
+  const TOKENS_PER_100K_CHARS_M = 0.1; // 1 汉字 ≈ 1 Token，即 10 万字 ≈ 0.1M Token
+  const PRICE_ASSUMPTION_NOTE = "按 1 汉字 ≈ 1 Token（0.1M Token）、1 USD = 7.2 CNY 换算（估算值，实际因模型分词和汇率而异）";
+
+  const BLIND_FEATURE_KEYS = [
+    "code_debug",
+    "frontend_ui",
+    "math_science",
+    "long_context",
+    "vision_pdf",
+    "agent_tools",
+    "zh_writing",
+    "translation",
+    "json_instruct",
+  ];
 
   const TAG_RULES = [
     ["OpenAI", ["openai", "chatgpt", "gpt-5", "gpt-6", "o3", "o4", "astra", "sora"]],
@@ -23,9 +37,28 @@
     ["Microsoft AI", ["mai-code", "microsoft ai", "phi-"]],
   ];
 
+  const AI_LLM_KEYWORDS = [
+    "大模型", "人工智能", "多模态", "智能体", "推理模型", "开源模型", "基座模型", "提示词", "微调", "算力", "芯片",
+    "llm", "large language model", "foundation model", "ai ", " ai", "agi", "vlm", "mllm", "rag", "mcp",
+    "openai", "chatgpt", "gpt-", "gpt ", "sora", "codex",
+    "anthropic", "claude", "opus", "sonnet", "haiku", "fable",
+    "google ai", "deepmind", "gemini", "gemma", "veo", "imagen",
+    "deepseek", "深度求索", "qwen", "通义", "千问", "glm-", "glm ", "智谱",
+    "kimi", "moonshot", "月之暗面", "豆包", "doubao", "dola seed", "seed-2", "seed2",
+    "混元", "hunyuan", "hy4", "文心", "ernie", "mimo", "minimax", "阶跃星辰", "stepfun", "step-5", "step 5",
+    "grok", "xai", "llama", "muse wonder", "muse spark", "muse glimmer", "mistral", "mixtral", "mai-code",
+    "huggingface", "hugging face", "openrouter", "lmarena", "chatbot arena", "swe-bench", "gpqa", "benchmark",
+    "transformer", "diffusion", "token", "agentic", "coding agent", "vllm", "ollama", "lora", "rlhf", "grpo", "moe",
+  ];
+
+  const DEDICATED_AI_SOURCES = ["lmarena", "openrouter", "hugging face", "openai", "站内公告"];
+
   const state = {
+    loadStatus: "loading", // "loading" | "ready" | "error"
+    loadError: "",
     isStaticPublic: false,
     exportedAt: "",
+    dataTimestamps: { score_date: "", live_updated_at: "" },
     publicInfo: {
       public_url: "https://jack-520l.github.io/ai-model-radar/",
       repo_url: "https://github.com/jack-520l/ai-model-radar",
@@ -111,6 +144,50 @@
     return out;
   }
 
+  function cleanSummaryJs(text) {
+    let cleaned = String(text || "").trim();
+    cleaned = cleaned.replace(/(?:点击查看原文|查看原文|阅读原文|查看详情|read\s+more|continue\s+reading)\s*[>»→…\.]*$/i, "").trim();
+    cleaned = cleaned.replace(/^[\s\-—|·:：]+|[\s\-—|·:：]+$/g, "");
+    if (/^(?:点击查看原文|查看原文|阅读原文)\s*[>»→]*$/i.test(cleaned)) return "";
+    if (/^来自 .+ 的最新资讯更新[。.]?$/.test(cleaned)) return "";
+    return cleaned;
+  }
+
+  function normalizeNewsItem(item) {
+    const title = String(item?.title || "").trim();
+    let src = String(item?.source_name || "").trim();
+    let cat = String(item?.category || "行业动态").trim();
+    if (title.startsWith("榜单已支持双层权威溯源") || src.includes("站内公告")) {
+      cat = "站内公告";
+      src = "AI大模型雷达 · 站内公告";
+    }
+    const summary = cleanSummaryJs(item?.summary || "");
+    return { ...item, title, summary, source_name: src, category: cat };
+  }
+
+  function isAiLlmRelevantJs(item) {
+    if (!item || !item.title) return false;
+    if (item.category === "站内公告") return true;
+    const srcLow = String(item.source_name || "").toLowerCase();
+    if (DEDICATED_AI_SOURCES.some((ds) => srcLow.includes(ds))) return true;
+    const blob = ` ${item.title} ${item.summary || ""} `.toLowerCase();
+    return AI_LLM_KEYWORDS.some((kw) => blob.includes(kw));
+  }
+
+  function normalizeModelEvidence(m) {
+    const ev = m.evidence ? { ...m.evidence } : {};
+    for (const pk of ["speed_cost", "dim_efficiency"]) {
+      if (ev[pk] && ev[pk].source === "live") {
+        ev[pk] = { ...ev[pk], source: "api_price" };
+      }
+    }
+    const hasEv = Object.keys(ev).length > 0;
+    const blindCount = hasEv
+      ? BLIND_FEATURE_KEYS.filter((k) => ev[k]?.source === "live").length
+      : Math.min(9, Number(m.verified_count || 0));
+    return { ...m, evidence: ev, verified_count: blindCount };
+  }
+
   function showToast(msg, type = "ok") {
     const box = $("#toastContainer");
     const el = document.createElement("div");
@@ -142,10 +219,27 @@
     return Number(m.input_price) * 0.75 + Number(m.output_price) * 0.25;
   }
 
+  function priceToCnyParts(m) {
+    if (!hasAnyPrice(m)) return null;
+    const inCny = Number(m.input_price) * TOKENS_PER_100K_CHARS_M * USD_TO_CNY;
+    const outCny = Number(m.output_price) * TOKENS_PER_100K_CHARS_M * USD_TO_CNY;
+    return { inCny, outCny };
+  }
+
   function priceToCnyHint(m) {
-    if (!hasAnyPrice(m)) return "暂无公开标准价";
-    const costCny = (Number(m.input_price) * 0.1 + Number(m.output_price) * 0.02) * USD_TO_CNY;
-    return `约 ¥${costCny.toFixed(2)} / 10万字`;
+    const p = priceToCnyParts(m);
+    if (!p) return "暂无公开标准价";
+    return `输入 ¥${p.inCny.toFixed(2)} / 输出 ¥${p.outCny.toFixed(2)}（每10万字）`;
+  }
+
+  function getActivePresetName() {
+    if (state.activePresetId === "custom") return "自定义权重";
+    const p = state.presets.find((x) => x.id === state.activePresetId);
+    return p ? p.name : "综合总榜";
+  }
+
+  function getActiveScoreLabel() {
+    return `当前得分（${getActivePresetName()}）`;
   }
 
   function formatRelativeTime(iso) {
@@ -165,6 +259,13 @@
     const dt = new Date(iso);
     if (Number.isNaN(dt.getTime())) return iso;
     return `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}:${String(dt.getSeconds()).padStart(2, "0")}`;
+  }
+
+  function formatDateTime(iso) {
+    if (!iso) return "等待同步";
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return iso;
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")} ${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
   }
 
   function normalizeWeights(rawWeights) {
@@ -225,6 +326,7 @@
   }
 
   function getCategoryBadgeClass(cat) {
+    if (cat === "站内公告") return "badge-notice";
     if (cat === "榜单与评测") return "badge-primary";
     if (cat === "开源生态") return "badge-live";
     if (cat === "API与价格") return "badge-warn";
@@ -246,7 +348,7 @@
   async function fetchBootstrapPayload() {
     if (isKnownStaticHost()) {
       const resp = await fetch(`./data/bootstrap.json?t=${Date.now()}`, { cache: "no-store" });
-      if (!resp.ok) throw new Error("云端快照加载失败");
+      if (!resp.ok) throw new Error(`云端快照加载失败 (HTTP ${resp.status})`);
       const data = await resp.json();
       return { data, isStatic: true };
     }
@@ -263,16 +365,18 @@
       // 回退至静态快照模式
     }
     const resp = await fetch(`./data/bootstrap.json?t=${Date.now()}`, { cache: "no-store" });
-    if (!resp.ok) throw new Error("接口与静态快照均加载失败");
+    if (!resp.ok) throw new Error(`接口与静态快照均加载失败 (HTTP ${resp.status})`);
     const data = await resp.json();
     return { data, isStatic: true };
   }
 
   function applyBootstrapData(data, isStatic, preserveWeights = false) {
+    state.loadStatus = "ready";
+    state.loadError = "";
     state.isStaticPublic = isStatic;
     state.exportedAt = data.exported_at || state.exportedAt;
     state.publicInfo = data.public_info || state.publicInfo;
-    state.models = data.models || [];
+    state.models = (data.models || []).map(normalizeModelEvidence);
     state.dimensions = data.dimensions || [];
     state.features = data.features || [];
     state.presets = data.presets || [];
@@ -282,14 +386,26 @@
       state.weights = { ...data.default_weights };
     }
     state.categories = data.categories || [];
+    if (!state.categories.includes("站内公告")) {
+      state.categories = ["站内公告", ...state.categories];
+    }
     state.vendorTags = data.vendor_tags || [];
-    state.news = data.news || [];
+    state.news = (data.news || []).map(normalizeNewsItem).filter(isAiLlmRelevantJs);
     state.sources = data.sources || [];
     state.logs = data.logs || [];
     state.settings = data.settings || { auto_interval_minutes: isStatic ? 30 : 15 };
     state.syncState = data.sync_state || state.syncState;
     state.summaryStats = data.summary_stats || {};
     state.accessInfo = data.access_info || state.accessInfo;
+
+    const latestScoreDate = data.data_timestamps?.score_date
+      || state.models.map((m) => m.arena_publish_date).filter(Boolean).sort().pop()
+      || "";
+    const liveUpdatedAt = data.data_timestamps?.live_updated_at
+      || state.syncState.last_sync_at
+      || state.exportedAt
+      || "";
+    state.dataTimestamps = { score_date: latestScoreDate, live_updated_at: liveUpdatedAt };
 
     const validIds = new Set(state.models.map((m) => m.id));
     state.compareIds = state.compareIds.filter((id) => validIds.has(id));
@@ -310,13 +426,22 @@
   }
 
   async function loadBootstrap() {
+    state.loadStatus = "loading";
+    state.loadError = "";
+    renderRankingTable();
+    renderNewsTab();
     try {
       const { data, isStatic } = await fetchBootstrapPayload();
       applyBootstrapData(data, isStatic, false);
       renderAll();
       startStatusPolling();
     } catch (err) {
-      showToast(`加载数据失败：${err.message}`, "error");
+      state.loadStatus = "error";
+      state.loadError = err.message || "网络或接口异常";
+      renderRankingTable();
+      renderNewsTab();
+      $("#summaryLine").textContent = "数据加载失败，请检查网络后点击下方重试。";
+      showToast(`加载数据失败：${state.loadError}`, "error");
     }
   }
 
@@ -335,7 +460,9 @@
   function mergeNewsItems(newItems) {
     const seen = new Set(state.news.map((n) => `${(n.url || "").toLowerCase()}|${(n.title || "").toLowerCase()}`));
     let added = 0;
-    for (const item of newItems) {
+    for (const raw of newItems) {
+      const item = normalizeNewsItem(raw);
+      if (!isAiLlmRelevantJs(item)) continue;
       const key = `${(item.url || "").toLowerCase()}|${(item.title || "").toLowerCase()}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -355,7 +482,7 @@
     const tasks = await Promise.allSettled([
       fetchJsonWithTimeout("https://openrouter.ai/api/v1/models", 6500),
       fetchJsonWithTimeout(
-        "https://hn.algolia.com/api/v1/search_by_date?query=LLM%20OR%20GPT%20OR%20Claude%20OR%20Gemini%20OR%20DeepSeek%20OR%20Qwen&tags=story&hitsPerPage=10",
+        "https://hn.algolia.com/api/v1/search_by_date?query=LLM%20OR%20GPT%20OR%20Claude%20OR%20Gemini%20OR%20DeepSeek%20OR%20Qwen&tags=story&hitsPerPage=12",
         6000
       ),
     ]);
@@ -388,6 +515,14 @@
           const cs = computeCostScoreJs(lm.input_price, lm.output_price);
           lm.dimensions.efficiency = cs;
           lm.features.speed_cost = cs;
+          const evEntry = {
+            source: "api_price",
+            board: "OpenRouter 标准定价",
+            matched_variant: matched.id,
+            detail: `输入 $${lm.input_price.toFixed(2)}/M · 输出 $${lm.output_price.toFixed(2)}/M`,
+          };
+          lm.evidence.dim_efficiency = evEntry;
+          lm.evidence.speed_cost = evEntry;
           priceUpdated += 1;
         }
       }
@@ -420,7 +555,7 @@
     if (tasks[1].status === "fulfilled" && Array.isArray(tasks[1].value?.hits)) {
       const hnItems = tasks[1].value.hits
         .filter((h) => h && h.title)
-        .slice(0, 8)
+        .slice(0, 10)
         .map((h) => {
           const title = String(h.title).trim();
           const summary = `Hacker News 社区热议（${h.points || 0} 赞 / ${h.num_comments || 0} 条讨论）。`;
@@ -469,6 +604,9 @@
       state.logs = data.logs || state.logs;
       state.summaryStats = data.summary_stats || state.summaryStats;
       state.settings = data.settings || state.settings;
+      if (state.syncState.last_sync_at) {
+        state.dataTimestamps.live_updated_at = state.syncState.last_sync_at;
+      }
 
       renderSyncBanner();
       if (state.activeTab === "sources") renderSourcesTab();
@@ -493,7 +631,6 @@
 
   function startStatusPolling() {
     if (state.pollTimer) clearInterval(state.pollTimer);
-    // 公网静态模式每 5 分钟静默拉取最新云端快照；本地后端模式每 3.2 秒轮询采集进度
     const intervalMs = state.isStaticPublic ? 300000 : 3200;
     state.pollTimer = setInterval(refreshStatus, intervalMs);
   }
@@ -513,6 +650,7 @@
         const nowIso = new Date().toISOString();
         state.syncState.is_collecting = false;
         state.syncState.last_sync_at = nowIso;
+        state.dataTimestamps.live_updated_at = nowIso;
         state.syncState.last_summary = `已拉取云端最新快照，并实时核验 ${liveRes.priceUpdated} 款模型定价${liveRes.addedNews ? `、新增 ${liveRes.addedNews} 条最新动向` : ""}`;
         renderAll();
         showToast(state.syncState.last_summary, "ok");
@@ -567,8 +705,11 @@
       if (b) b.disabled = collecting;
     });
     if ($("#btnCollectNow")) $("#btnCollectNow").textContent = collecting ? "同步中" : "同步";
+    if ($("#detailScoreDate")) {
+      $("#detailScoreDate").textContent = state.dataTimestamps.score_date || "等待同步";
+    }
     if ($("#detailLastSync")) {
-      $("#detailLastSync").textContent = formatClockTime(state.syncState.last_sync_at);
+      $("#detailLastSync").textContent = formatDateTime(state.dataTimestamps.live_updated_at || state.syncState.last_sync_at);
       $("#detailNextSync").textContent = state.isStaticPublic
         ? `GitHub Actions 云端每 ${state.settings.auto_interval_minutes || 30} 分钟自动抓取发布`
         : state.syncState.next_sync_at
@@ -579,10 +720,11 @@
   }
 
   function renderSummaryStrip() {
-    const fullLive = state.models.filter((m) => m.verified_count === 10).length;
-    const latestDate = state.models.map((m) => m.arena_publish_date).filter(Boolean).sort().pop() || "同步中";
-    $("#summaryLine").textContent = `${state.models.length} 款模型完整参评 · ${fullLive} 款全项盲测 / ${state.models.length - fullLive} 款含标注补充评测（快照 ${latestDate}）`;
-    const latest = state.news[0];
+    const fullLive = state.models.filter((m) => m.verified_count === 9).length;
+    const scoreDate = state.dataTimestamps.score_date || "同步中";
+    const liveUpdated = formatDateTime(state.dataTimestamps.live_updated_at || state.syncState.last_sync_at);
+    $("#summaryLine").textContent = `${state.models.length} 款模型参评（${fullLive} 款 9/9 全盲测 / ${state.models.length - fullLive} 款含补充评测） · 评分数据日期：${scoreDate} · 资讯与价格更新：${liveUpdated}`;
+    const latest = state.news.find((n) => n.category !== "站内公告") || state.news[0];
     if (latest) {
       $("#latestHeadlineText").textContent = latest.title;
       $("#headlineMoreCount").textContent = `全部 ${state.news.length} 条 →`;
@@ -650,7 +792,33 @@
       .join("");
   }
 
+  function renderStatePlaceholder(el, kind, retryFn) {
+    el.classList.remove("hidden", "is-error");
+    if (kind === "loading") {
+      el.innerHTML = "正在加载实时榜单与评测数据，请稍候...";
+    } else if (kind === "error") {
+      el.classList.add("is-error");
+      el.innerHTML = `<div>数据加载失败：${esc(state.loadError || "请检查网络连接")}</div><div class="retry-btn-wrap"><button type="button" class="btn btn-primary btn-xs" data-retry-load="1">重新加载</button></div>`;
+      const btn = el.querySelector("[data-retry-load]");
+      if (btn && retryFn) btn.addEventListener("click", retryFn);
+    }
+  }
+
   function renderRankingTable() {
+    const tbody = $("#rankingTableBody");
+    const empty = $("#rankingEmpty");
+
+    if (state.loadStatus === "loading") {
+      tbody.innerHTML = "";
+      renderStatePlaceholder(empty, "loading");
+      return;
+    }
+    if (state.loadStatus === "error") {
+      tbody.innerHTML = "";
+      renderStatePlaceholder(empty, "error", loadBootstrap);
+      return;
+    }
+
     const norm = normalizeWeights(state.weights);
     const q = state.modelSearch.trim().toLowerCase();
 
@@ -682,11 +850,10 @@
       rows.sort((a, b) => cmpNullableDesc(a.weighted, b.weighted));
     }
 
-    const tbody = $("#rankingTableBody");
-    const empty = $("#rankingEmpty");
     if (!rows.length) {
       tbody.innerHTML = "";
-      empty.classList.remove("hidden");
+      empty.classList.remove("hidden", "is-error");
+      empty.textContent = "没有匹配当前筛选条件的模型。";
       return;
     }
     empty.classList.add("hidden");
@@ -706,11 +873,11 @@
 
         let sourceNote = "";
         if (extSources.length > 0) {
-          sourceNote = `<div class="sub-text"><span class="ext-source-note">无完整盲测</span> · 补充 ${esc(extSources.slice(0, 2).join(" / "))}</div>`;
+          sourceNote = `<div class="sub-text"><span class="ext-source-note">${m.verified_count}/9 盲测</span> · 补充 ${esc(extSources.slice(0, 2).join(" / "))}</div>`;
         } else if (highlights.length > 0) {
-          sourceNote = `<div class="sub-text"><span class="highlight-tags">${esc(highlights.join(" · "))}</span></div>`;
+          sourceNote = `<div class="sub-text"><span class="highlight-tags">${esc(highlights.join(" · "))}</span> · 9/9 全盲测</div>`;
         } else {
-          sourceNote = `<div class="sub-text">${m.arena_votes ? `${m.arena_votes.toLocaleString()} 票` : "同步中"} · 10/10 全盲测</div>`;
+          sourceNote = `<div class="sub-text">${m.arena_votes ? `${m.arena_votes.toLocaleString()} 票` : "同步中"} · 9/9 全盲测</div>`;
         }
 
         const scoreCell = isNum(m.weighted)
@@ -721,11 +888,12 @@
           : `<span class="muted-sm">同步中</span>`;
 
         let priceLine = "";
-        if (hasAnyPrice(m)) {
+        const pParts = priceToCnyParts(m);
+        if (pParts) {
           const priceOrigin = m.openrouter_matched_id
-            ? `$${m.input_price} / $${m.output_price} · ${formatContext(m.context_k)}`
-            : `<span class="ext-source-note">无OpenRouter</span> · ${esc(m.price_source || "官方定价")} ($${m.input_price}/$${m.output_price})`;
-          priceLine = `<div class="primary-metric">${priceToCnyHint(m)}</div><div class="sub-text">${priceOrigin}</div>`;
+            ? `API 定价 $${m.input_price}/$${m.output_price} · ${formatContext(m.context_k)}`
+            : `API 定价 · ${esc(m.price_source || "官方定价")} ($${m.input_price}/$${m.output_price})`;
+          priceLine = `<div class="primary-metric" title="${esc(PRICE_ASSUMPTION_NOTE)}">入 ¥${pParts.inCny.toFixed(2)} / 出 ¥${pParts.outCny.toFixed(2)}</div><div class="sub-text">${priceOrigin}</div>`;
         } else {
           priceLine = `<div class="primary-metric muted-sm">暂无公开标准价</div><div class="sub-text">${formatContext(m.context_k)} 上下文</div>`;
         }
@@ -767,6 +935,10 @@
 
   function renderEvidenceBadge(ev) {
     if (!ev) return `<span class="badge badge-est">等待同步</span>`;
+    if (ev.source === "api_price") {
+      const variantTxt = ev.matched_variant ? ` [${ev.matched_variant}]` : "";
+      return `<span class="badge badge-primary">API 定价 · ${esc(ev.board)} ${esc(ev.detail)}${esc(variantTxt)}</span>`;
+    }
     if (ev.source === "live") {
       const variantTxt = ev.matched_variant ? ` [${ev.matched_variant}]` : "";
       return `<span class="badge badge-live">官方盲测 · ${esc(ev.board)} ${esc(ev.detail)}${esc(variantTxt)}</span>`;
@@ -789,13 +961,14 @@
     const verifyModel = ev._verify_model || m.arena_matched_name || m.name;
     const hfJsonUrl = buildHfVerifyUrl(verifyCfg, verifyModel);
     const orUrl = m.openrouter_matched_id ? `https://openrouter.ai/models/${encodeURI(m.openrouter_matched_id)}` : "";
+    const pParts = priceToCnyParts(m);
 
     $("#drawerHeaderContent").innerHTML = `
       <h2 class="drawer-title">${esc(m.name)}</h2>
       <div class="model-sub" style="margin-top:6px;">
         <span>${esc(m.vendor)} · ${esc(m.region)} · ${esc(m.license_name)}</span>
-        ${isNum(weighted) ? `<span class="badge badge-primary">综合 ${weighted.toFixed(1)}</span>` : ""}
-        <span class="badge ${m.verified_count === 10 ? "badge-live" : "badge-warn"}">${m.verified_count}/10 项官方盲测 · ${10 - m.verified_count} 项补充测试</span>
+        ${isNum(weighted) ? `<span class="badge badge-primary">${esc(getActiveScoreLabel())} ${weighted.toFixed(1)}</span>` : ""}
+        <span class="badge ${m.verified_count === 9 ? "badge-live" : "badge-warn"}">${m.verified_count}/9 项官方盲测 · ${9 - m.verified_count} 项补充测试</span>
       </div>`;
 
     const dimsHtml = state.dimensions
@@ -831,8 +1004,9 @@
 
     $("#drawerBody").innerHTML = `
       <div class="evidence-box">
-        <div><strong>盲测溯源：</strong>${isNum(m.arena_elo) ? `LMArena 去水分总榜 #${m.arena_rank}（<code>${esc(m.arena_matched_name)}</code> · ${m.arena_votes.toLocaleString()} 票 · 快照 ${esc(m.arena_publish_date)}）` : `无 LMArena 文本总榜官方数据（已按已上榜专项盲测 + 下方标注的公开基准评测参与排名）`}</div>
-        <div><strong>定价溯源：</strong>${m.openrouter_matched_id ? `OpenRouter 正式 ID <code>${esc(m.openrouter_matched_id)}</code>（已排除 batch/free 变体）` : (hasAnyPrice(m) ? `无 OpenRouter 官方数据 · 采用 <strong>${esc(m.price_source)}</strong>（$${m.input_price}/$${m.output_price}/M）` : "暂无公开 API 标准价")}</div>
+        <div><strong>盲测溯源：</strong>${isNum(m.arena_elo) ? `LMArena 去水分总榜 #${m.arena_rank}（<code>${esc(m.arena_matched_name)}</code> · ${m.arena_votes.toLocaleString()} 票 · 评分日期 ${esc(m.arena_publish_date)}）` : `无 LMArena 文本总榜官方数据（已按已上榜专项盲测 + 下方标注的公开基准评测参与排名）`}</div>
+        <div><strong>API 定价溯源：</strong>${m.openrouter_matched_id ? `OpenRouter 正式 ID <code>${esc(m.openrouter_matched_id)}</code>（已排除 batch/free 变体）` : (hasAnyPrice(m) ? `采用 <strong>${esc(m.price_source)}</strong>（$${m.input_price}/$${m.output_price}/M）` : "暂无公开 API 标准价")}</div>
+        <div class="muted-sm" style="margin-top:4px;">${esc(PRICE_ASSUMPTION_NOTE)}</div>
         <div class="verify-links">
           <a class="verify-link" href="https://arena.ai/leaderboard" target="_blank" rel="noopener noreferrer">LMArena 官网榜单 ↗</a>
           <a class="verify-link" href="${esc(hfJsonUrl)}" target="_blank" rel="noopener noreferrer">该模型 HF 原始 JSON ↗</a>
@@ -850,22 +1024,22 @@
         <div class="spec-tile">
           <div class="spec-tile-label">上下文窗口</div>
           <div class="spec-tile-val">${formatContext(m.context_k)}</div>
-          <div class="spec-tile-sub">约读 ${Math.max(1, Math.round((m.context_k || 128) * 0.075))} 万汉字</div>
+          <div class="spec-tile-sub">约 ${Math.max(1, Math.round((m.context_k || 128) * 0.1))} 万汉字（按 1 字≈1 Token）</div>
         </div>
         <div class="spec-tile">
-          <div class="spec-tile-label">API 单价</div>
-          <div class="spec-tile-val">${hasAnyPrice(m) ? `$${m.input_price} / $${m.output_price}` : "暂无公开价"}</div>
-          <div class="spec-tile-sub">${hasAnyPrice(m) ? priceToCnyHint(m) : "未公开"}</div>
+          <div class="spec-tile-label">API 单价（每10万字估算）</div>
+          <div class="spec-tile-val">${pParts ? `入 ¥${pParts.inCny.toFixed(2)} / 出 ¥${pParts.outCny.toFixed(2)}` : "暂无公开价"}</div>
+          <div class="spec-tile-sub">${hasAnyPrice(m) ? `原价 $${m.input_price} / $${m.output_price} /M` : "未公开"}</div>
         </div>
       </div>
 
       <section>
-        <h3 class="drawer-section-title"><span>6 大核心能力与数据测试来源</span></h3>
+        <h3 class="drawer-section-title"><span>6 大核心能力与数据来源（价格项独立标为 API 定价）</span></h3>
         <div class="dna-bar-list">${dimsHtml}</div>
       </section>
 
       <section>
-        <h3 class="drawer-section-title"><span>10 项具体功能表现与测试来源</span></h3>
+        <h3 class="drawer-section-title"><span>9 项能力评测 + 1 项 API 定价明细</span></h3>
         <div class="feature-bar-list">${featsHtml}</div>
       </section>
 
@@ -898,12 +1072,16 @@
       .join("");
     $("#methodologyBody").innerHTML = `
       <div class="evidence-box">
-        <p style="margin:0 0 6px;"><strong>1. 第一优先级：LMArena 官方去水分盲测主榜（绿色标签）</strong></p>
-        <p style="margin:0;">同步 <code>arena.ai/leaderboard</code> 默认开启的 Style Control 去格式水分主榜、WebDev 榜与 Agent 榜，同型号取最高已放榜思考档位并注明精确官方条目名。</p>
+        <p style="margin:0 0 6px;"><strong>1. 第一优先级：LMArena 官方去水分盲测主榜（绿色标签，共 9 项能力评测）</strong></p>
+        <p style="margin:0;">同步 <code>arena.ai/leaderboard</code> 默认开启的 Style Control 去格式水分主榜、WebDev 榜与 Agent 榜，同型号取最高已放榜思考档位并注明精确官方条目名。盲测覆盖项数仅统计 9 项能力评测（<code>x/9</code>），不含价格项。</p>
       </div>
       <div class="evidence-box">
-        <p style="margin:0 0 6px;"><strong>2. 第二优先级：无官方盲测项同样正常参评，但明确标注补充评测集（琥珀色标签）</strong></p>
-        <p style="margin:0;">若某模型刚发布或未进入某 LMArena 子榜 Top 100，系统采用权威公开基准测试（如 <code>GPQA Diamond</code>、<code>MMMU-Pro</code>、<code>DocVQA</code>、<code>Terminal-Bench</code>、<code>DeepSWE</code>、<code>SWE-bench Verified</code>、<code>LiveBench 2.0</code>、<code>SuperCLUE</code>、<code>火山引擎/百度千帆官方定价</code>）折算参与排名，并在该项旁醒目标注 <strong>“无官方盲测数据 · 采用 XX 测试”</strong>。</p>
+        <p style="margin:0 0 6px;"><strong>2. 第二优先级：无官方盲测项正常参评并标注补充评测集（琥珀色标签）</strong></p>
+        <p style="margin:0;">若某模型刚发布或未进入某 LMArena 子榜 Top 100，系统采用权威公开基准测试（如 <code>GPQA Diamond</code>、<code>MMMU-Pro</code>、<code>DocVQA</code>、<code>Terminal-Bench</code>、<code>DeepSWE</code>、<code>SWE-bench Verified</code>、<code>LiveBench 2.0</code>、<code>SuperCLUE</code>）折算参与排名，并在该项旁醒目标注具体测试集名称。</p>
+      </div>
+      <div class="evidence-box">
+        <p style="margin:0 0 6px;"><strong>3. 价格与性价比维度（蓝色「API 定价」标签）与 10 万字换算假设</strong></p>
+        <p style="margin:0;">价格维度独立标记为「<strong>API 定价</strong>」（优先采用 OpenRouter 标准非折扣价，未上架国产模型采用火山引擎/百度千帆等官方定价）。页面分别展示<strong>输入 10 万字</strong>和<strong>输出 10 万字</strong>费用，${esc(PRICE_ASSUMPTION_NOTE)}。</p>
       </div>
       <section>
         <h3 class="drawer-section-title"><span>已接入的 14 个 LMArena 官方盲测子榜</span></h3>
@@ -951,7 +1129,6 @@
       return;
     }
 
-    // 本地服务模式：同时展示已部署的免费公开网址 + 局域网直连地址
     if ($("#mobileModalTitle")) $("#mobileModalTitle").textContent = "📱 免费公开网址与手机局域网访问";
     if ($("#mobileModalSubtitle")) $("#mobileModalSubtitle").textContent = "支持公网 HTTPS 全网分享 + 本地 Wi-Fi 零延迟管理";
 
@@ -1063,6 +1240,7 @@
 
   function renderVerdicts(models) {
     const norm = normalizeWeights(state.weights);
+    const scoreLabel = getActiveScoreLabel();
     const arr = models.map((m) => ({ ...m, weighted: computeWeightedScore(m, norm), avgP: avgPrice(m) }));
     const best = [...arr].filter((x) => isNum(x.weighted)).sort((a, b) => b.weighted - a.weighted)[0];
     const code = [...arr].filter((x) => isNum(x.dimensions.coding)).sort((a, b) => b.dimensions.coding - a.dimensions.coding)[0];
@@ -1070,9 +1248,9 @@
 
     $("#compareVerdicts").innerHTML = `
       <div class="verdict-card">
-        <div class="verdict-title">综合实力领先</div>
+        <div class="verdict-title">${esc(scoreLabel)}领先</div>
         <div class="verdict-model">${esc(best ? best.name : "待同步")}</div>
-        <div class="verdict-reason">${best ? `加权 ${best.weighted.toFixed(1)} · ${isNum(best.arena_elo) ? `盲测 ${best.arena_elo} Elo` : "含标注补充基准"}` : "—"}</div>
+        <div class="verdict-reason">${best ? `得分 ${best.weighted.toFixed(1)} · ${isNum(best.arena_elo) ? `盲测 ${best.arena_elo} Elo` : "含标注补充基准"}` : "—"}</div>
       </div>
       <div class="verdict-card">
         <div class="verdict-title">编程与前端领先</div>
@@ -1082,17 +1260,21 @@
       <div class="verdict-card">
         <div class="verdict-title">API 单价最省钱</div>
         <div class="verdict-model">${esc(cheap ? cheap.name : "暂无公开定价")}</div>
-        <div class="verdict-reason">${cheap ? `${priceToCnyHint(cheap)}（$${cheap.input_price}/$${cheap.output_price}）` : "—"}</div>
+        <div class="verdict-reason">${cheap ? `${priceToCnyHint(cheap)}` : "—"}</div>
       </div>`;
   }
 
   function renderRadarChart(models) {
-    const size = 400, cx = size / 2, cy = size / 2, maxR = 132, n = state.dimensions.length;
+    const size = 440, cx = size / 2, cy = size / 2, maxR = 122, labelR = 152, n = state.dimensions.length;
     const minVal = 48, maxVal = 100;
     const pt = (idx, val) => {
       const a = (Math.PI * 2 * idx) / n - Math.PI / 2;
       const r = Math.max(0.08, Math.min(1, (val - minVal) / (maxVal - minVal)));
       return [cx + Math.cos(a) * maxR * r, cy + Math.sin(a) * maxR * r];
+    };
+    const labelPt = (idx) => {
+      const a = (Math.PI * 2 * idx) / n - Math.PI / 2;
+      return [cx + Math.cos(a) * labelR, cy + Math.sin(a) * labelR];
     };
     let grid = "";
     [60, 70, 80, 90, 100].forEach((lvl) => {
@@ -1101,9 +1283,11 @@
     let axes = "";
     state.dimensions.forEach((d, i) => {
       const [x2, y2] = pt(i, 100);
-      const [lx, ly] = pt(i, 111);
+      const [lx, ly] = labelPt(i);
+      const anchor = lx < cx - 14 ? "end" : lx > cx + 14 ? "start" : "middle";
+      const dy = ly < cy - 10 ? 0 : ly > cy + 10 ? 10 : 4;
       axes += `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="var(--border-strong)" stroke-width="1" opacity="0.55"/>`;
-      axes += `<text x="${lx}" y="${ly + 4}" text-anchor="${lx < cx - 10 ? "end" : lx > cx + 10 ? "start" : "middle"}" fill="var(--text)" font-size="12" font-weight="600">${esc(d.short)}</text>`;
+      axes += `<text x="${lx}" y="${ly + dy}" text-anchor="${anchor}" fill="var(--text)" font-size="12.5" font-weight="600">${esc(d.short)}</text>`;
     });
     const polys = models
       .map((m, mi) => {
@@ -1112,12 +1296,13 @@
         const coords = state.dimensions.map((d, i) => {
           const v = m.dimensions[d.key];
           const ev = (m.evidence || {})[`dim_${d.key}`];
-          const isLive = ev?.source === "live";
-          return { p: pt(i, isNum(v) ? Number(v) : 50), isLive, v, label: d.name, srcName: ev?.board || "" };
+          const isSolid = ev?.source === "live" || ev?.source === "api_price";
+          const srcLabel = ev?.source === "api_price" ? `API 定价: ${ev.board}` : ev?.source === "live" ? "官方盲测" : `补充: ${ev?.board || ""}`;
+          return { p: pt(i, isNum(v) ? Number(v) : 50), isSolid, v, label: d.name, srcLabel };
         });
         return `<g opacity="${op}" style="transition:opacity 0.16s">
           <polygon points="${coords.map((c) => c.p.join(",")).join(" ")}" fill="${color}" fill-opacity="0.14" stroke="${color}" stroke-width="2.2"/>
-          ${coords.map((c) => `<circle cx="${c.p[0]}" cy="${c.p[1]}" r="3.5" fill="${c.isLive ? color : "var(--surface)"}" stroke="${color}" stroke-width="1.8"><title>${esc(m.name)} · ${esc(c.label)}: ${c.v} (${c.isLive ? "官方盲测" : `补充: ${c.srcName}`})</title></circle>`).join("")}
+          ${coords.map((c) => `<circle cx="${c.p[0]}" cy="${c.p[1]}" r="3.5" fill="${c.isSolid ? color : "var(--surface)"}" stroke="${color}" stroke-width="1.8"><title>${esc(m.name)} · ${esc(c.label)}: ${c.v} (${esc(c.srcLabel)})</title></circle>`).join("")}
         </g>`;
       })
       .join("");
@@ -1133,13 +1318,18 @@
   }
 
   function renderQuadrantChart(models) {
-    const w = 440, h = 300, padL = 46, padR = 24, padT = 22, padB = 42;
+    const w = 480, h = 330, padL = 62, padR = 24, padT = 22, padB = 50;
     const innerW = w - padL - padR, innerH = h - padT - padB;
     const norm = normalizeWeights(state.weights);
+    const yAxisLabel = getActiveScoreLabel();
+    if ($("#quadrantNote")) {
+      $("#quadrantNote").textContent = `横轴为综合单价（对数刻度，$/百万 Token），纵轴为${yAxisLabel}。悬停任意点可查看模型名、得分与输入/输出 10 万字估算价。`;
+    }
+
     const allPts = state.models
       .map((m) => ({ ...m, score: computeWeightedScore(m, norm), ap: avgPrice(m) }))
       .filter((p) => isNum(p.score) && isNum(p.ap))
-      .map((p) => ({ ...p, logP: Math.log10(Math.max(0.1, p.ap)) }));
+      .map((p) => ({ ...p, logP: Math.log10(Math.max(0.03, p.ap)) }));
 
     if (!allPts.length) {
       $("#quadrantChartContainer").innerHTML = `<div class="empty-state">正在同步价格与评分数据...</div>`;
@@ -1148,11 +1338,36 @@
 
     const minLogP = Math.min(...allPts.map((p) => p.logP)) - 0.15;
     const maxLogP = Math.max(...allPts.map((p) => p.logP)) + 0.15;
-    const minScore = Math.max(55, Math.min(...allPts.map((p) => p.score)) - 3);
-    const maxScore = Math.min(100, Math.max(...allPts.map((p) => p.score)) + 2.5);
+    const minScore = Math.max(50, Math.floor((Math.min(...allPts.map((p) => p.score)) - 3) / 5) * 5);
+    const maxScore = Math.min(100, Math.ceil((Math.max(...allPts.map((p) => p.score)) + 2) / 5) * 5);
     const sx = (lp) => padL + ((lp - minLogP) / (maxLogP - minLogP)) * innerW;
     const sy = (sc) => padT + innerH - ((sc - minScore) / (maxScore - minScore)) * innerH;
     const sel = new Map(models.map((m, i) => [m.id, COMPARE_COLORS[i % 4]]));
+
+    const xTickCandidates = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20];
+    const xTicks = xTickCandidates
+      .filter((v) => Math.log10(v) >= minLogP && Math.log10(v) <= maxLogP)
+      .map((v) => {
+        const tx = sx(Math.log10(v));
+        const lbl = v < 1 ? `$${v}` : `$${v}`;
+        return `<line x1="${tx}" y1="${padT}" x2="${tx}" y2="${padT + innerH}" stroke="var(--border)" stroke-dasharray="3 3" opacity="0.65"/>
+          <line x1="${tx}" y1="${padT + innerH}" x2="${tx}" y2="${padT + innerH + 4}" stroke="var(--border-strong)"/>
+          <text x="${tx}" y="${padT + innerH + 16}" text-anchor="middle" fill="var(--text-muted)" font-size="10">${lbl}</text>`;
+      })
+      .join("");
+
+    const yStep = (maxScore - minScore) > 30 ? 10 : 5;
+    const yTickVals = [];
+    for (let v = minScore; v <= maxScore; v += yStep) yTickVals.push(v);
+    if (yTickVals[yTickVals.length - 1] !== maxScore) yTickVals.push(maxScore);
+    const yTicks = yTickVals
+      .map((v) => {
+        const ty = sy(v);
+        return `<line x1="${padL}" y1="${ty}" x2="${padL + innerW}" y2="${ty}" stroke="var(--border)" stroke-dasharray="3 3" opacity="0.65"/>
+          <line x1="${padL - 4}" y1="${ty}" x2="${padL}" y2="${ty}" stroke="var(--border-strong)"/>
+          <text x="${padL - 8}" y="${ty + 3.5}" text-anchor="end" fill="var(--text-muted)" font-size="10">${v}</text>`;
+      })
+      .join("");
 
     const fgPoints = allPts
       .filter((p) => sel.has(p.id))
@@ -1174,23 +1389,48 @@
 
     const gold = `<rect x="${padL}" y="${padT}" width="${innerW * 0.48}" height="${innerH * 0.48}" fill="var(--success)" opacity="0.07" rx="5"/><text x="${padL + 8}" y="${padT + 15}" fill="var(--success)" font-size="11" font-weight="600">高能低价区</text>`;
     const grid = `<rect x="${padL}" y="${padT}" width="${innerW}" height="${innerH}" fill="none" stroke="var(--border-strong)" stroke-width="1"/>
-      <line x1="${padL + innerW / 2}" y1="${padT}" x2="${padL + innerW / 2}" y2="${padT + innerH}" stroke="var(--border)" stroke-dasharray="4 4"/>
-      <line x1="${padL}" y1="${padT + innerH / 2}" x2="${padL + innerW}" y2="${padT + innerH / 2}" stroke="var(--border)" stroke-dasharray="4 4"/>
-      <text x="${padL + innerW / 2}" y="${h - 8}" text-anchor="middle" fill="var(--text-muted)" font-size="11">← 更便宜 · API 单价 · 更贵 →</text>
-      <text x="14" y="${padT + innerH / 2}" text-anchor="middle" transform="rotate(-90 14 ${padT + innerH / 2})" fill="var(--text-muted)" font-size="11">综合得分</text>`;
+      ${xTicks}${yTicks}
+      <text x="${padL + innerW / 2}" y="${h - 8}" text-anchor="middle" fill="var(--text-muted)" font-size="11">← 更便宜 · 综合 API 单价（$/百万 Token，对数刻度） · 更贵 →</text>
+      <text x="15" y="${padT + innerH / 2}" text-anchor="middle" transform="rotate(-90 15 ${padT + innerH / 2})" fill="var(--text-muted)" font-size="11">${esc(yAxisLabel)}</text>`;
+
+    const formatPtTip = (p) => `${p.name} · ${yAxisLabel} ${p.score.toFixed(1)} · ${priceToCnyHint(p)} ($${p.input_price}/$${p.output_price}/M)`;
 
     const bgDots = allPts
       .filter((p) => !sel.has(p.id))
-      .map((p) => `<circle cx="${sx(p.logP)}" cy="${sy(p.score)}" r="3.6" fill="var(--text-muted)" opacity="0.25"><title>${esc(p.name)}（${p.score.toFixed(1)}）</title></circle>`)
+      .map((p) => {
+        const cxP = sx(p.logP), cyP = sy(p.score);
+        return `<circle class="q-dot" data-mid="${esc(p.id)}" cx="${cxP}" cy="${cyP}" r="4.5" fill="var(--text-muted)" opacity="0.35" style="cursor:pointer"><title>${esc(formatPtTip(p))}</title></circle>`;
+      })
       .join("");
+
     const fgDots = fgPoints
       .map((p) => `<g>
         ${Math.abs(p.labelY - (p.y + 4)) > 6 ? `<line x1="${p.x}" y1="${p.y}" x2="${p.labelX}" y2="${p.labelY - 3}" stroke="${p.color}" stroke-width="1" opacity="0.5"/>` : ""}
-        <circle cx="${p.x}" cy="${p.y}" r="6.5" fill="${p.color}" stroke="var(--surface)" stroke-width="2"><title>${esc(p.name)}（${p.score.toFixed(1)}，${priceToCnyHint(p)}）</title></circle>
+        <circle class="q-dot" data-mid="${esc(p.id)}" cx="${p.x}" cy="${p.y}" r="6.5" fill="${p.color}" stroke="var(--surface)" stroke-width="2" style="cursor:pointer"><title>${esc(formatPtTip(p))}</title></circle>
         <text x="${p.labelX}" y="${p.labelY}" text-anchor="${p.anchor}" fill="var(--text)" font-size="11" font-weight="600" paint-order="stroke" stroke="var(--surface)" stroke-width="3">${esc(p.shortName)}</text>
       </g>`)
       .join("");
-    $("#quadrantChartContainer").innerHTML = `<svg viewBox="0 0 ${w} ${h}">${gold}${grid}${bgDots}${fgDots}</svg>`;
+
+    const wrap = $("#quadrantChartContainer");
+    wrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}">${gold}${grid}${bgDots}${fgDots}</svg><div class="chart-tooltip hidden" id="quadrantTooltip"></div>`;
+
+    const ptMap = new Map(allPts.map((p) => [p.id, p]));
+    const tip = $("#quadrantTooltip");
+    wrap.querySelectorAll(".q-dot").forEach((dot) => {
+      dot.addEventListener("mouseenter", (e) => {
+        const p = ptMap.get(dot.dataset.mid);
+        if (!p || !tip) return;
+        const rect = wrap.getBoundingClientRect();
+        const dotRect = dot.getBoundingClientRect();
+        tip.innerHTML = `<div><strong>${esc(p.name)}</strong> (${esc(p.vendor)})</div><div>${esc(yAxisLabel)}：<strong>${p.score.toFixed(1)}</strong></div><div>${esc(priceToCnyHint(p))}</div><div class="muted-sm">原价 $${p.input_price} / $${p.output_price} /M</div>`;
+        tip.style.left = `${Math.max(90, Math.min(rect.width - 90, dotRect.left - rect.left + dotRect.width / 2))}px`;
+        tip.style.top = `${Math.max(58, dotRect.top - rect.top)}px`;
+        tip.classList.remove("hidden");
+      });
+      dot.addEventListener("mouseleave", () => {
+        if (tip) tip.classList.add("hidden");
+      });
+    });
   }
 
   function renderCompareMatrix(models) {
@@ -1213,6 +1453,9 @@
 
     const fmtScoreWithSource = (val, ev) => {
       if (!isNum(val)) return `<span class="muted-sm">同步中</span>`;
+      if (ev?.source === "api_price") {
+        return `<strong>${Number(val).toFixed(1)}</strong> <span class="badge badge-primary" style="margin-left:4px;">API 定价</span><div class="sub-text">${esc(ev.board || "公开 API 定价")}</div>`;
+      }
       if (ev?.source === "live") {
         return `<strong>${Number(val).toFixed(1)}</strong> <span class="badge badge-live" style="margin-left:4px;">官方盲测</span>`;
       }
@@ -1223,21 +1466,27 @@
     };
 
     const body = [
-      `<tr class="section-row"><td colspan="${cols}">基础规格与成本</td></tr>`,
+      `<tr class="section-row"><td colspan="${cols}">基础规格与成本（${esc(PRICE_ASSUMPTION_NOTE)}）</td></tr>`,
       row("厂商与地区", models.map((m) => ({ html: `${esc(m.vendor)} · ${esc(m.region)}` }))),
       row("协议类型", models.map((m) => ({ html: esc(m.license_name) }))),
-      row("官方盲测覆盖项", models.map((m) => ({ raw: m.verified_count, html: `${m.verified_count}/10 项盲测 · ${10 - m.verified_count} 项补充` })), "max"),
-      row("当前综合得分", models.map((m) => { const s = computeWeightedScore(m, norm); return { raw: s, html: isNum(s) ? `<strong>${s.toFixed(1)}</strong>` : "—" }; }), "max"),
+      row("官方盲测覆盖项（不含价格）", models.map((m) => ({ raw: m.verified_count, html: `${m.verified_count}/9 项盲测 · ${9 - m.verified_count} 项补充` })), "max"),
+      row(getActiveScoreLabel(), models.map((m) => { const s = computeWeightedScore(m, norm); return { raw: s, html: isNum(s) ? `<strong>${s.toFixed(1)}</strong>` : "—" }; }), "max"),
       row("LMArena 总榜 (去水分)", models.map((m) => ({ raw: m.arena_elo, html: isNum(m.arena_elo) ? `<strong>${m.arena_elo} Elo</strong> (#${m.arena_rank})<div class="sub-text">${m.arena_votes.toLocaleString()} 票</div>` : `<span class="ext-source-note">无总榜官方盲测</span>` })), "max"),
       row("上下文窗口", models.map((m) => ({ raw: m.context_k, html: formatContext(m.context_k) })), "max"),
-      row("API 单价", models.map((m) => {
+      row("API 单价（每10万字估算）", models.map((m) => {
         const ap = avgPrice(m);
-        const srcTag = m.openrouter_matched_id ? priceToCnyHint(m) : `${priceToCnyHint(m)}（${esc(m.price_source || "官方价")}）`;
-        return { raw: ap, html: isNum(ap) ? `$${m.input_price} / $${m.output_price}<div class="sub-text">${srcTag}</div>` : `<span class="muted-sm">暂无公开标准价</span>` };
+        const pParts = priceToCnyParts(m);
+        const srcTag = m.openrouter_matched_id ? "OpenRouter 标准定价" : (m.price_source || "官方定价");
+        return {
+          raw: ap,
+          html: pParts
+            ? `<strong>入 ¥${pParts.inCny.toFixed(2)} / 出 ¥${pParts.outCny.toFixed(2)}</strong><div class="sub-text">$${m.input_price} / $${m.output_price} /M · ${esc(srcTag)}</div>`
+            : `<span class="muted-sm">暂无公开标准价</span>`,
+        };
       }), "min", "最省钱"),
-      `<tr class="section-row"><td colspan="${cols}">6 大核心维度（无盲测项已注明补充评测源）</td></tr>`,
+      `<tr class="section-row"><td colspan="${cols}">6 大核心维度（价格维度独立标为 API 定价）</td></tr>`,
       ...state.dimensions.map((d) => row(d.name, models.map((m) => ({ raw: m.dimensions[d.key], html: fmtScoreWithSource(m.dimensions[d.key], (m.evidence || {})[`dim_${d.key}`]) })), "max")),
-      `<tr class="section-row"><td colspan="${cols}">10 项具体功能表现与测试集来源</td></tr>`,
+      `<tr class="section-row"><td colspan="${cols}">9 项能力评测 + 1 项 API 定价明细</td></tr>`,
       ...state.features.map((f) => row(f.name, models.map((m) => ({ raw: m.features[f.key], html: fmtScoreWithSource(m.features[f.key], (m.evidence || {})[f.key]) })), "max")),
     ];
     $("#compareMatrixTable").innerHTML = `${head}<tbody>${body.join("")}</tbody>`;
@@ -1257,53 +1506,73 @@
     $("#newsTagPills").querySelectorAll(".pill").forEach((b) => {
       b.addEventListener("click", () => { state.newsTag = b.dataset.tag; renderNewsFilters(); renderNewsTab(); });
     });
-    $("#srcCatSelect").innerHTML = state.categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    $("#srcCatSelect").innerHTML = state.categories.filter((c) => c !== "站内公告").map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   }
 
   function renderNewsTab() {
-    const q = state.newsSearch.trim().toLowerCase();
-    let list = [...state.news];
-    if (state.newsCategory !== "全部") list = list.filter((n) => n.category === state.newsCategory);
-    if (state.newsTag !== "全部") list = list.filter((n) => (n.tags || []).includes(state.newsTag));
-    if (q) list = list.filter((n) => n.title.toLowerCase().includes(q) || n.summary.toLowerCase().includes(q) || n.source_name.toLowerCase().includes(q));
-    $("#newsResultCount").textContent = `共 ${list.length} 条`;
     const grid = $("#newsFeedGrid");
     const empty = $("#newsEmpty");
-    if (!list.length) { grid.innerHTML = ""; empty.classList.remove("hidden"); return; }
+
+    if (state.loadStatus === "loading") {
+      grid.innerHTML = "";
+      $("#newsResultCount").textContent = "加载中...";
+      renderStatePlaceholder(empty, "loading");
+      return;
+    }
+    if (state.loadStatus === "error") {
+      grid.innerHTML = "";
+      $("#newsResultCount").textContent = "加载失败";
+      renderStatePlaceholder(empty, "error", loadBootstrap);
+      return;
+    }
+
+    const q = state.newsSearch.trim().toLowerCase();
+    let list = state.news.filter(isAiLlmRelevantJs);
+    if (state.newsCategory !== "全部") list = list.filter((n) => n.category === state.newsCategory);
+    if (state.newsTag !== "全部") list = list.filter((n) => (n.tags || []).includes(state.newsTag));
+    if (q) list = list.filter((n) => n.title.toLowerCase().includes(q) || (n.summary || "").toLowerCase().includes(q) || n.source_name.toLowerCase().includes(q));
+    $("#newsResultCount").textContent = `共 ${list.length} 条`;
+
+    if (!list.length) {
+      grid.innerHTML = "";
+      empty.classList.remove("hidden", "is-error");
+      empty.textContent = "当前筛选条件下暂无动向。";
+      return;
+    }
     empty.classList.add("hidden");
     grid.innerHTML = list
-      .map(
-        (n) => `<a class="news-card" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">
+      .map((n) => {
+        const cleanSum = cleanSummaryJs(n.summary);
+        const summaryHtml = cleanSum ? `<p class="news-card-summary">${esc(cleanSum)}</p>` : "";
+        return `<a class="news-card" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">
           <div class="news-card-top">
             <span class="badge ${getCategoryBadgeClass(n.category)}">${esc(n.category)}</span>
             <span>${esc(n.source_name)} · ${formatRelativeTime(n.published_at)}</span>
           </div>
           <h3 class="news-card-title">${esc(n.title)}</h3>
-          <p class="news-card-summary">${esc(n.summary)}</p>
+          ${summaryHtml}
           <div class="news-card-foot">
             <div class="tag-list">${(n.tags || []).map((t) => `<span class="badge">${esc(t)}</span>`).join("")}</div>
             <span style="color:var(--primary);font-weight:600;">原文 ↗</span>
           </div>
-        </a>`
-      )
+        </a>`;
+      })
       .join("");
   }
 
   function renderSourcesTab() {
     if (state.isStaticPublic) {
       if ($("#intervalCardTitle")) $("#intervalCardTitle").textContent = "云端 24 小时自动同步";
-      if ($("#intervalCardDesc")) $("#intervalCardDesc").textContent = "由 GitHub Actions 云端每 30 分钟自动抓取 8 大数据源并更新公开网站。";
-      if ($("#addSourceCardTitle")) $("#addSourceCardTitle").textContent = "公开站数据源安全说明";
-      if ($("#addSourceCardDesc")) $("#addSourceCardDesc").textContent = "公网公开版统一由云端安全维护，点击右上角「同步」可实时拉取最新价格与动向。";
-      const form = $("#addSourceForm");
-      if (form) {
-        form.querySelectorAll("input, select, button").forEach((el) => { el.disabled = true; });
-        const fb = $("#addSourceFeedback");
-        if (fb) {
-          const actionsUrl = state.publicInfo?.actions_url || "https://github.com/jack-520l/ai-model-radar/actions";
-          fb.innerHTML = `公网版已禁用匿名写入以保护站点安全 · <a class="verify-link" href="${esc(actionsUrl)}" target="_blank" rel="noopener noreferrer">查看 GitHub Actions 云端采集状态 ↗</a>`;
-        }
-      }
+      if ($("#intervalCardDesc")) $("#intervalCardDesc").textContent = "公开版由 GitHub Actions 云端每 30 分钟自动抓取 8 大数据源并更新页面，遇到 429 限流会自动延时重试并保留上次成功数据。";
+      $("#intervalOptions")?.classList.add("hidden");
+      $("#addSourceCard")?.classList.add("hidden");
+      $("#sourcesTopGrid")?.classList.add("single-col");
+    } else {
+      if ($("#intervalCardTitle")) $("#intervalCardTitle").textContent = "自动同步频率";
+      if ($("#intervalCardDesc")) $("#intervalCardDesc").textContent = "服务保持运行时后台静默更新榜单、价格与资讯。";
+      $("#intervalOptions")?.classList.remove("hidden");
+      $("#addSourceCard")?.classList.remove("hidden");
+      $("#sourcesTopGrid")?.classList.remove("single-col");
     }
 
     $$("#intervalOptions .interval-btn").forEach((btn) => {
@@ -1399,7 +1668,7 @@
       b.addEventListener("click", () => {
         const c = b.dataset.combo;
         if (c === "top3") state.compareIds = ["gpt-6-3-astra-max", "gemini-4-carbon", "claude-opus-5-6"];
-        else if (c === "domestic3") state.compareIds = ["mimo-v2-6-pro", "qwen-3-8-max", "glm-5-4"];
+        else if (c === "domestic3") state.compareIds = ["qwen4-max", "doubao-seed-2-2-turbo", "mimo-v2-6-pro"];
         else if (c === "open3") state.compareIds = ["mimo-v2-6-pro", "glm-5-4", "deepseek-v4-1-flash"];
         renderCompareTab();
       });
@@ -1445,10 +1714,7 @@
 
     $$("#intervalOptions .interval-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        if (state.isStaticPublic) {
-          showToast("公网公开版由 GitHub Actions 云端每 30 分钟自动更新；点击右上角「同步」可立即刷新", "ok");
-          return;
-        }
+        if (state.isStaticPublic) return;
         try {
           const resp = await fetch("./api/settings", {
             method: "POST",

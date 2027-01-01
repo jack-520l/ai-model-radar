@@ -111,9 +111,9 @@
                   盲测与评测来源
                   <span class="info-icon" title="展示 LMArena 官方盲测 Elo 与排名；若部分子项无官方盲测，直接标明补充采用的评测数据集名称">ⓘ</span>
                 </th>
-                <th style="width: 205px;">
-                  上下文与成本
-                  <span class="info-icon" title="换算：每处理 10 万输入 + 2 万输出 Token（约 10 万汉字）的人民币估算费用；非 OpenRouter 来源会注明官方定价渠道">ⓘ</span>
+                <th style="width: 235px;">
+                  上下文与成本（每10万字）
+                  <span class="info-icon" title="分别按 1 汉字 ≈ 1 Token（0.1M Token）、1 USD = 7.2 CNY 估算输入 10 万字与输出 10 万字费用（估算值，实际因模型分词和汇率而异）">ⓘ</span>
                 </th>
                 <th style="width: 136px; text-align: right;">操作</th>
               </tr>
@@ -169,7 +169,7 @@
             </div>
           </div>
           <div class="svg-chart-wrap" id="quadrantChartContainer"></div>
-          <div class="quadrant-note">横轴为综合单价（对数刻度，$/百万 Token），纵轴为当前权重综合得分。</div>
+          <div class="quadrant-note" id="quadrantNote">横轴为综合单价（对数刻度，$/百万 Token），纵轴为当前得分（综合总榜）。悬停任意点可查看模型名、得分与价格。</div>
         </div>
       </div>
 
@@ -219,7 +219,7 @@
 
     <!-- 页签 4：采集与数据源 -->
     <section class="tab-panel" id="panel-sources">
-      <div class="sources-top-grid">
+      <div class="sources-top-grid" id="sourcesTopGrid">
         <div class="card">
           <div class="card-header compact">
             <div>
@@ -234,13 +234,14 @@
             <button class="interval-btn" data-minutes="60">每 60 分钟</button>
           </div>
           <div class="sync-summary-box">
-            <div><strong>上次同步：</strong><span id="detailLastSync">尚未同步</span></div>
+            <div><strong>评分数据日期：</strong><span id="detailScoreDate">加载中...</span></div>
+            <div><strong>资讯、价格更新时间：</strong><span id="detailLastSync">尚未同步</span></div>
             <div><strong>下次同步：</strong><span id="detailNextSync">等待调度</span></div>
             <div><strong>同步摘要：</strong><span id="detailLastSummary">等待首次采集</span></div>
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="addSourceCard">
           <div class="card-header compact">
             <div>
               <h2 class="card-title-sm" id="addSourceCardTitle">添加自定义 RSS 订阅源</h2>

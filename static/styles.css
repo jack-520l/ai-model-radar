@@ -1446,11 +1446,49 @@ a {
 }
 
 /* Toast 与 页脚 */
+.sources-top-grid.single-col {
+  grid-template-columns: 1fr;
+}
+
+.badge-notice {
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+}
+
+.svg-chart-wrap {
+  position: relative;
+}
+
+.chart-tooltip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 20;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: var(--shadow-lg);
+  white-space: nowrap;
+  transform: translate(-50%, -115%);
+}
+
 .empty-state {
   text-align: center;
   padding: 36px 16px;
   color: var(--text-muted);
   font-size: 13px;
+}
+
+.empty-state.is-error {
+  color: var(--danger);
+}
+
+.empty-state .retry-btn-wrap {
+  margin-top: 10px;
 }
 
 .toast-container {

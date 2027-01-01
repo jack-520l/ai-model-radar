@@ -16,13 +16,16 @@ if str(BASE_DIR) not in sys.path:
 from collector import (
     AutoCollector,
     classify_and_tag,
+    clean_summary_text,
     compute_cost_score,
+    fetch_with_429_retry,
+    is_ai_llm_relevant,
     normalize_board_rows,
     parse_rss_bytes,
     synthesize_model_scores,
     validate_external_url,
 )
-from database import RadarDB
+from database import BLIND_FEATURE_KEYS, RadarDB
 from export_static import export_static_snapshot
 from seed_data import DEFAULT_WEIGHTS, DIMENSIONS, FEATURES, INITIAL_MODELS, LMARENA_BOARDS_META
 from server import detect_lan_urls
@@ -109,13 +112,18 @@ class RadarV4Tests(unittest.TestCase):
         for k, v in res["features"].items():
             self.assertIsNotNone(v, f"feature {k} should not be None")
 
-        # 已上盲测项标 live，未上盲测项必须标 external_bench 并指明具体测试集名称
+        # 已上盲测项标 live，未上盲测项必须标 external_bench 并指明具体测试集名称，价格项标 api_price 且不计入盲测项数
         self.assertEqual(res["evidence"]["frontend_ui"]["source"], "live")
         self.assertEqual(res["evidence"]["frontend_ui"]["matched_variant"], "Claude Opus 5.6 (Max)")
         self.assertEqual(res["evidence"]["math_science"]["source"], "external_bench")
         self.assertEqual(res["evidence"]["math_science"]["board"], "GPQA Diamond & AA Index v5.1")
         self.assertEqual(res["evidence"]["vision_pdf"]["source"], "external_bench")
         self.assertEqual(res["evidence"]["vision_pdf"]["board"], "MMMU-Pro 多模态推理评测")
+        self.assertEqual(res["evidence"]["speed_cost"]["source"], "api_price")
+        self.assertEqual(res["evidence"]["dim_efficiency"]["source"], "api_price")
+        self.assertEqual(len(BLIND_FEATURE_KEYS), 9)
+        # 本测试仅有 frontend_ui 与 agent_tools 2 项 LMArena 盲测，不含 speed_cost
+        self.assertEqual(res["verified_count"], 2)
         self.assertTrue(len(res["evidence"]["_ext_sources"]) >= 2)
 
     def test_openrouter_and_official_domestic_pricing(self) -> None:
@@ -129,6 +137,7 @@ class RadarV4Tests(unittest.TestCase):
                 ]
             }
             mock_resp = MagicMock()
+            mock_resp.status_code = 200
             mock_resp.raise_for_status.return_value = None
             mock_resp.json.return_value = fake_payload
             with patch("collector.requests.get", return_value=mock_resp):
@@ -137,6 +146,8 @@ class RadarV4Tests(unittest.TestCase):
             self.assertEqual(updated, 1)
             models = {m["id"]: m for m in db.get_all_models()}
             self.assertAlmostEqual(models["deepseek-v4-pro"]["input_price"], 1.32, places=2)
+            self.assertEqual(models["deepseek-v4-pro"]["evidence"]["speed_cost"]["source"], "api_price")
+            self.assertEqual(models["deepseek-v4-pro"]["verified_count"], 0)
             # 未上架 OpenRouter 的国产模型保留厂商官方定价与定价来源说明
             self.assertAlmostEqual(models["dola-seed-2-0-pro"]["input_price"], 0.44, places=2)
             self.assertIn("火山引擎", models["dola-seed-2-0-pro"]["price_source"])
@@ -170,6 +181,25 @@ class RadarV4Tests(unittest.TestCase):
         index_html = (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="./styles.css"', index_html)
         self.assertIn('src="./app.js"', index_html)
+
+    def test_news_relevance_summary_cleanup_and_429_retry(self) -> None:
+        self.assertFalse(is_ai_llm_relevant("深入解析 Honeycomb 从 Lambda 函数向托管实例的转型", "云原生迁移实践", "InfoQ 中文技术与AI"))
+        self.assertTrue(is_ai_llm_relevant("DeepSeek-V4.1-Flash 发布新版本", "推理能力提升", "InfoQ 中文技术与AI"))
+        self.assertTrue(is_ai_llm_relevant("榜单已支持双层权威溯源", "说明", "AI大模型雷达 · 站内公告", "站内公告"))
+        self.assertEqual(clean_summary_text("点击查看原文>"), "")
+        self.assertEqual(clean_summary_text("大模型最新进展 点击查看原文>"), "大模型最新进展")
+
+        resp_429 = MagicMock()
+        resp_429.status_code = 429
+        resp_429.headers = {"Retry-After": "1"}
+        resp_ok = MagicMock()
+        resp_ok.status_code = 200
+        resp_ok.raise_for_status.return_value = None
+        with patch("collector.requests.get", side_effect=[resp_429, resp_ok]) as mock_get, patch("collector.time.sleep") as mock_sleep:
+            got = fetch_with_429_retry("https://example.org/api", max_retries=2, base_delay=1.0)
+            self.assertIs(got, resp_ok)
+            self.assertEqual(mock_get.call_count, 2)
+            mock_sleep.assert_called_once()
 
 
 if __name__ == "__main__":

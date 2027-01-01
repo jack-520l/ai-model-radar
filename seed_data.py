@@ -114,6 +114,7 @@ PRESETS = [
 ]
 
 NEWS_CATEGORIES = [
+    "站内公告",
     "新模型发布",
     "榜单与评测",
     "开源生态",
@@ -1336,9 +1337,9 @@ INITIAL_NEWS = [
         "title": "榜单已支持双层权威溯源：LMArena 官方盲测优先 + 公开评测基准补充标注",
         "summary": "所有模型完整参与各维度排名；暂无 LMArena 官方盲测的分项统一醒目标注“无官方盲测”并写明具体采用的评测基准（如 GPQA Diamond、MMMU-Pro、DocVQA、Terminal-Bench 等）。",
         "url": "https://arena.ai/leaderboard",
-        "source_name": "LMArena 官方 14 子榜 (Style Control)",
-        "category": "榜单与评测",
-        "tags": ["OpenAI", "Google Gemini", "Anthropic Claude", "DeepSeek"],
+        "source_name": "AI大模型雷达 · 站内公告",
+        "category": "站内公告",
+        "tags": [],
         "published_at": "2027-01-01T09:25:00+00:00",
     },
 ]
