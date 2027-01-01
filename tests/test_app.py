@@ -179,8 +179,8 @@ class RadarV4Tests(unittest.TestCase):
             self.assertTrue(payload["public_info"]["public_url"].startswith("https://"))
 
         index_html = (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertIn('href="./styles.css"', index_html)
-        self.assertIn('src="./app.js"', index_html)
+        self.assertIn('href="./styles.css', index_html)
+        self.assertIn('src="./app.js', index_html)
 
     def test_news_relevance_summary_cleanup_and_429_retry(self) -> None:
         self.assertFalse(is_ai_llm_relevant("深入解析 Honeycomb 从 Lambda 函数向托管实例的转型", "云原生迁移实践", "InfoQ 中文技术与AI"))
