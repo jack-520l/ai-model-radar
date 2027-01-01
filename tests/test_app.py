@@ -1,0 +1,160 @@
+# -*- coding: utf-8 -*-
+"""AI大模型雷达 V4 — 单元测试（官方盲测优先 + 权威公开评测集补充标注 + 局域网访问检测）"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from collector import (
+    AutoCollector,
+    classify_and_tag,
+    compute_cost_score,
+    normalize_board_rows,
+    parse_rss_bytes,
+    synthesize_model_scores,
+    validate_external_url,
+)
+from database import RadarDB
+from export_static import export_static_snapshot
+from seed_data import DEFAULT_WEIGHTS, DIMENSIONS, FEATURES, INITIAL_MODELS, LMARENA_BOARDS_META
+from server import detect_lan_urls
+
+
+class RadarV4Tests(unittest.TestCase):
+    def test_style_control_configs_and_lan_detection(self) -> None:
+        ids = {b["id"] for b in LMARENA_BOARDS_META}
+        self.assertIn("text_style_control:overall", ids)
+        self.assertIn("vision_style_control:overall", ids)
+        self.assertEqual(len(INITIAL_MODELS), 24)
+        self.assertEqual(len(DIMENSIONS), 6)
+        self.assertEqual(len(FEATURES), 10)
+        self.assertEqual(sum(DEFAULT_WEIGHTS.values()), 100)
+
+        info = detect_lan_urls(8765)
+        self.assertEqual(info["local_url"], "http://127.0.0.1:8765")
+        self.assertTrue(info["primary_lan_url"].startswith("http://"))
+
+    def test_monotonic_rank_plus_value_normalization(self) -> None:
+        rows = [
+            {"row": {"model_name": "Top1", "rating": 1361, "rank": 1, "vote_count": 1000, "leaderboard_publish_date": "2026-12-28", "organization": "openai", "license": "Proprietary"}},
+            {"row": {"model_name": "Rank4", "rating": 1303, "rank": 4, "vote_count": 4977, "leaderboard_publish_date": "2026-12-28", "organization": "anthropic", "license": "Proprietary"}},
+            {"row": {"model_name": "Rank100", "rating": 1200, "rank": 100, "vote_count": 800, "leaderboard_publish_date": "2026-12-28", "organization": "other", "license": "MIT"}},
+        ]
+        norm = normalize_board_rows(rows)
+        self.assertEqual(norm["top1"]["score_100"], 99.5)
+        self.assertEqual(norm["rank100"]["score_100"], 68.0)
+        self.assertGreater(norm["rank4"]["score_100"], 90.0)
+
+    def test_supplementary_benchmarks_ranked_and_labeled(self) -> None:
+        boards = {
+            "text_style_control:overall": normalize_board_rows([
+                {"row": {"model_name": "GPT-6.3 Astra (Max)", "rating": 1551, "rank": 1, "vote_count": 5463, "leaderboard_publish_date": "2026-12-28", "organization": "openai", "license": "Proprietary"}},
+                {"row": {"model_name": "Claude Opus 5.6 (Medium)", "rating": 1495, "rank": 17, "vote_count": 4625, "leaderboard_publish_date": "2026-12-28", "organization": "anthropic", "license": "Proprietary"}},
+                {"row": {"model_name": "Floor", "rating": 1430, "rank": 100, "vote_count": 1000, "leaderboard_publish_date": "2026-12-28", "organization": "x", "license": "MIT"}},
+            ]),
+            "webdev:overall": normalize_board_rows([
+                {"row": {"model_name": "Claude Opus 5.6 (Max)", "rating": 1914, "rank": 2, "vote_count": 1844, "leaderboard_publish_date": "2026-12-29", "organization": "anthropic", "license": "Proprietary"}},
+                {"row": {"model_name": "Floor", "rating": 1500, "rank": 100, "vote_count": 800, "leaderboard_publish_date": "2026-12-29", "organization": "x", "license": "MIT"}},
+            ]),
+            "agent:overall": normalize_board_rows([
+                {"row": {"model_name": "Claude Opus 5.6 (High)", "score": 0.280, "rank": 4, "session_count": 17658, "leaderboard_publish_date": "2026-12-28", "organization": "anthropic", "license": "Proprietary"}},
+                {"row": {"model_name": "Floor", "score": 0.01, "rank": 100, "session_count": 1000, "leaderboard_publish_date": "2026-12-28", "organization": "x", "license": "MIT"}},
+            ], is_agent=True),
+        }
+
+        opus = {
+            "id": "claude-opus-5-6",
+            "supports_vision": 1,
+            "input_price": 4.0,
+            "output_price": 20.0,
+            "openrouter_matched_id": "anthropic/claude-opus-5.6",
+            "external_benchmarks": {
+                "math_science": {"score": 95.0, "test_name": "GPQA Diamond & AA Index v5.1", "raw_result": "GPQA ~93.4%"},
+                "vision_pdf": {"score": 93.8, "test_name": "MMMU-Pro 多模态推理评测", "raw_result": "实测 88.8%"},
+            },
+        }
+        res = synthesize_model_scores(
+            opus,
+            boards,
+            ["Claude Opus 5.6 (Max)", "Claude Opus 5.6 (High)", "Claude Opus 5.6 (Medium)"],
+        )
+        self.assertIsNotNone(res)
+        # 所有 6 个维度和 10 项功能必须全部有完整数值可参与排名，无任何 None 空洞
+        for k, v in res["dimensions"].items():
+            self.assertIsNotNone(v, f"dimension {k} should not be None")
+        for k, v in res["features"].items():
+            self.assertIsNotNone(v, f"feature {k} should not be None")
+
+        # 已上盲测项标 live，未上盲测项必须标 external_bench 并指明具体测试集名称
+        self.assertEqual(res["evidence"]["frontend_ui"]["source"], "live")
+        self.assertEqual(res["evidence"]["frontend_ui"]["matched_variant"], "Claude Opus 5.6 (Max)")
+        self.assertEqual(res["evidence"]["math_science"]["source"], "external_bench")
+        self.assertEqual(res["evidence"]["math_science"]["board"], "GPQA Diamond & AA Index v5.1")
+        self.assertEqual(res["evidence"]["vision_pdf"]["source"], "external_bench")
+        self.assertEqual(res["evidence"]["vision_pdf"]["board"], "MMMU-Pro 多模态推理评测")
+        self.assertTrue(len(res["evidence"]["_ext_sources"]) >= 2)
+
+    def test_openrouter_and_official_domestic_pricing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = RadarDB(db_path=Path(tmp) / "test_v4.db")
+            collector = AutoCollector(db)
+            fake_payload = {
+                "data": [
+                    {"id": "deepseek/deepseek-v4-pro:batch", "name": "Batch", "context_length": 1048576, "pricing": {"prompt": "0.00000005", "completion": "0.00000015"}, "created": 100},
+                    {"id": "deepseek/deepseek-v4-pro-0813", "name": "DeepSeek V4 Pro", "context_length": 1048576, "pricing": {"prompt": "0.00000132", "completion": "0.00000396"}, "created": 101},
+                ]
+            }
+            mock_resp = MagicMock()
+            mock_resp.raise_for_status.return_value = None
+            mock_resp.json.return_value = fake_payload
+            with patch("collector.requests.get", return_value=mock_resp):
+                _, updated = collector.fetch_openrouter_models("https://openrouter.ai/api/v1/models", "OpenRouter")
+
+            self.assertEqual(updated, 1)
+            models = {m["id"]: m for m in db.get_all_models()}
+            self.assertAlmostEqual(models["deepseek-v4-pro"]["input_price"], 1.32, places=2)
+            # 未上架 OpenRouter 的国产模型保留厂商官方定价与定价来源说明
+            self.assertAlmostEqual(models["dola-seed-2-0-pro"]["input_price"], 0.50, places=2)
+            self.assertIn("火山引擎", models["dola-seed-2-0-pro"]["price_source"])
+
+    def test_cost_score_and_rss_security(self) -> None:
+        self.assertGreater(compute_cost_score(0.15, 0.60), compute_cost_score(4.0, 20.0))
+        rss = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>测试</title>
+          <item><title>MiniMax-M4 新动态</title><link>https://example.org/m</link><description>测试</description></item>
+        </channel></rss>""".encode("utf-8")
+        self.assertEqual(len(parse_rss_bytes(rss, "源")), 1)
+        self.assertIn("MiniMax", classify_and_tag("MiniMax-M4 发布", "")[1])
+        self.assertFalse(validate_external_url("http://127.0.0.1/rss")[0])
+
+    def test_static_public_snapshot_export_and_relative_assets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            out_json = tmp_dir / "bootstrap.json"
+            payload = export_static_snapshot(
+                db_path=tmp_dir / "static_test.db",
+                output_path=out_json,
+                skip_collect=True,
+                cloud_interval_minutes=30,
+            )
+            self.assertTrue(out_json.is_file())
+            self.assertTrue(payload["static_mode"])
+            self.assertEqual(payload["settings"]["auto_interval_minutes"], 30)
+            self.assertEqual(len(payload["models"]), 24)
+            self.assertTrue(payload["public_info"]["public_url"].startswith("https://"))
+
+        index_html = (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="./styles.css"', index_html)
+        self.assertIn('src="./app.js"', index_html)
+
+
+if __name__ == "__main__":
+    unittest.main()

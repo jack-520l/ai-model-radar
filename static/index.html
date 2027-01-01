@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI大模型雷达 · 实时盲测榜单与动向</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- 极简顶部导航 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" opacity="0.3"/>
+            <circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2" opacity="0.65"/>
+            <path d="M12 12L18 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <circle cx="12" cy="12" r="2.2" fill="currentColor"/>
+          </svg>
+        </div>
+        <span class="brand-title">AI大模型雷达</span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="主功能导航">
+        <button class="nav-tab active" data-tab="ranking">实时排行榜</button>
+        <button class="nav-tab" data-tab="compare">模型对比</button>
+        <button class="nav-tab" data-tab="news">全网动向</button>
+        <button class="nav-tab" data-tab="sources">采集与数据源</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <span class="sync-status" id="syncPill" title="后台定时自动同步状态">
+          <span class="status-dot" id="syncDot"></span>
+          <span id="syncText">正在同步...</span>
+        </span>
+        <button class="btn btn-ghost btn-sm" id="btnMobileAccess" title="查看免费公开网址与手机多端访问方式">🌐 分享网址</button>
+        <button class="btn btn-ghost btn-sm" id="btnCollectNow">同步</button>
+        <button class="btn btn-icon" id="btnThemeToggle" title="切换浅色 / 深色模式" aria-label="切换主题">🌙</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 页签 1：极简清爽实时排行榜 -->
+    <section class="tab-panel active" id="panel-ranking">
+      <div class="info-strip">
+        <div class="info-strip-left">
+          <span id="summaryLine">正在加载官方盲测与公开评测数据...</span>
+          <button type="button" class="text-link" id="btnOpenMethodology">计分与测试源说明</button>
+        </div>
+        <a class="info-strip-news" id="latestHeadlineLink" href="#news">
+          <span class="headline-tag">最新动向</span>
+          <span class="headline-text" id="latestHeadlineText">正在同步全网资讯...</span>
+          <span class="headline-more" id="headlineMoreCount">全部 →</span>
+        </a>
+      </div>
+
+      <div class="card board-card">
+        <div class="scenario-row">
+          <div class="scenario-tabs" id="presetBar"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnToggleWeights">
+            <span>自定义能力权重</span>
+            <span id="weightChevron">▾</span>
+          </button>
+        </div>
+
+        <div class="weight-drawer hidden" id="weightDrawer">
+          <div class="weight-drawer-head">
+            <span class="muted-sm">拖动滑块自定义各能力占比（系统自动按 100% 归一化并实时重排全部模型）</span>
+            <button type="button" class="text-link" id="btnResetWeights">恢复默认</button>
+          </div>
+          <div class="weight-stack-wrap">
+            <div class="weight-stack-bar" id="weightStackBar"></div>
+            <div class="weight-stack-legend" id="weightStackLegend"></div>
+          </div>
+          <div class="sliders-grid" id="slidersGrid"></div>
+        </div>
+
+        <div class="toolbar">
+          <div class="segmented" id="modelFilterPills">
+            <button class="seg-btn active" data-filter="all">全部</button>
+            <button class="seg-btn" data-filter="open">开源</button>
+            <button class="seg-btn" data-filter="closed">闭源</button>
+            <button class="seg-btn" data-filter="domestic">国内</button>
+            <button class="seg-btn" data-filter="global">海外</button>
+          </div>
+          <div class="toolbar-right">
+            <input type="search" class="search-input" id="modelSearchInput" placeholder="搜索模型或厂商..." />
+            <select class="select-input" id="modelSortSelect" aria-label="排序方式">
+              <option value="weighted">按综合加权分</option>
+              <option value="elo">按 LMArena 盲测分</option>
+              <option value="coding">按编程与前端分</option>
+              <option value="chinese">按中文与写作分</option>
+              <option value="price_asc">按单价从低到高</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="rank-table">
+            <thead>
+              <tr>
+                <th style="width: 60px;">排名</th>
+                <th>模型</th>
+                <th style="width: 165px;">
+                  综合得分
+                  <span class="info-icon" title="全模型完整参与排名：优先采用 LMArena 去水分官方盲测，暂无盲测的分项采用权威公开评测基准并明确标注">ⓘ</span>
+                </th>
+                <th style="width: 220px;">
+                  盲测与评测来源
+                  <span class="info-icon" title="展示 LMArena 官方盲测 Elo 与排名；若部分子项无官方盲测，直接标明补充采用的评测数据集名称">ⓘ</span>
+                </th>
+                <th style="width: 205px;">
+                  上下文与成本
+                  <span class="info-icon" title="换算：每处理 10 万输入 + 2 万输出 Token（约 10 万汉字）的人民币估算费用；非 OpenRouter 来源会注明官方定价渠道">ⓘ</span>
+                </th>
+                <th style="width: 136px; text-align: right;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="rankingTableBody"></tbody>
+          </table>
+        </div>
+        <div class="empty-state hidden" id="rankingEmpty">没有匹配当前筛选条件的模型。</div>
+      </div>
+    </section>
+
+    <!-- 页签 2：模型多维对比 -->
+    <section class="tab-panel" id="panel-compare">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">多模型横向对比</h2>
+            <p class="card-desc">选择 2～4 款模型查看六维雷达图、性价比象限图与逐项测试源对比。</p>
+          </div>
+          <div class="quick-compare-bar" id="quickCompareBar">
+            <button class="pill" data-combo="top3">全球三大旗舰</button>
+            <button class="pill" data-combo="domestic3">国产主力三强</button>
+            <button class="pill" data-combo="open3">开源代表三强</button>
+          </div>
+        </div>
+        <div class="compare-selector-row">
+          <div class="selected-chips" id="compareSelectedChips"></div>
+          <select class="select-input" id="compareAddSelect" aria-label="添加对比模型">
+            <option value="">＋ 添加模型...</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="verdict-grid" id="compareVerdicts"></div>
+
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-header compact">
+            <div>
+              <h3 class="card-title-sm">六维能力雷达图</h3>
+              <p class="card-desc-xs">悬停下方模型名称可单独高亮</p>
+            </div>
+          </div>
+          <div class="svg-chart-wrap" id="radarChartContainer"></div>
+          <div class="chart-legend" id="radarChartLegend"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header compact">
+            <div>
+              <h3 class="card-title-sm">能力 vs 价格性价比象限图</h3>
+              <p class="card-desc-xs">越靠左上角代表“能力更强、价格越低”</p>
+            </div>
+          </div>
+          <div class="svg-chart-wrap" id="quadrantChartContainer"></div>
+          <div class="quadrant-note">横轴为综合单价（对数刻度，$/百万 Token），纵轴为当前权重综合得分。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header compact">
+          <div>
+            <h3 class="card-title-sm">规格与 10 项功能逐项对比</h3>
+            <p class="card-desc-xs">每项均标明是 <strong>官方盲测</strong> 还是 <strong>无盲测补充评测源</strong></p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="compare-table" id="compareMatrixTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页签 3：全网动向 -->
+    <section class="tab-panel" id="panel-news">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">全网 AI 大模型实时动向</h2>
+            <p class="card-desc">后台定时自动抓取国内外科技媒体、官方动态、开源趋势与实时模型库。</p>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btnCollectInNews">刷新动向</button>
+        </div>
+
+        <div class="news-filters">
+          <div class="filter-row">
+            <span class="filter-row-label">事件类型</span>
+            <div class="filter-pills" id="newsCategoryPills"></div>
+          </div>
+          <div class="filter-row">
+            <span class="filter-row-label">厂商标签</span>
+            <div class="filter-pills" id="newsTagPills"></div>
+          </div>
+          <div class="filter-row">
+            <input type="search" class="search-input wide" id="newsSearchInput" placeholder="输入关键词搜索动向..." />
+            <span class="muted-sm" id="newsResultCount">共 0 条</span>
+          </div>
+        </div>
+
+        <div class="news-feed-grid" id="newsFeedGrid"></div>
+        <div class="empty-state hidden" id="newsEmpty">当前筛选条件下暂无动向。</div>
+      </div>
+    </section>
+
+    <!-- 页签 4：采集与数据源 -->
+    <section class="tab-panel" id="panel-sources">
+      <div class="sources-top-grid">
+        <div class="card">
+          <div class="card-header compact">
+            <div>
+              <h2 class="card-title-sm" id="intervalCardTitle">自动同步频率</h2>
+              <p class="card-desc-xs" id="intervalCardDesc">服务保持运行时后台静默更新榜单、价格与资讯。</p>
+            </div>
+          </div>
+          <div class="interval-options" id="intervalOptions">
+            <button class="interval-btn" data-minutes="5">每 5 分钟</button>
+            <button class="interval-btn" data-minutes="15">每 15 分钟（推荐）</button>
+            <button class="interval-btn" data-minutes="30">每 30 分钟</button>
+            <button class="interval-btn" data-minutes="60">每 60 分钟</button>
+          </div>
+          <div class="sync-summary-box">
+            <div><strong>上次同步：</strong><span id="detailLastSync">尚未同步</span></div>
+            <div><strong>下次同步：</strong><span id="detailNextSync">等待调度</span></div>
+            <div><strong>同步摘要：</strong><span id="detailLastSummary">等待首次采集</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header compact">
+            <div>
+              <h2 class="card-title-sm" id="addSourceCardTitle">添加自定义 RSS 订阅源</h2>
+              <p class="card-desc-xs" id="addSourceCardDesc">支持任意公开 RSS 2.0 / Atom 链接。</p>
+            </div>
+          </div>
+          <form id="addSourceForm" class="source-form">
+            <div class="form-row">
+              <label for="srcNameInput">订阅源名称</label>
+              <input id="srcNameInput" type="text" class="text-input" placeholder="例如：某 AI 实验室博客" required maxlength="48" />
+            </div>
+            <div class="form-row">
+              <label for="srcUrlInput">RSS / Atom 地址</label>
+              <input id="srcUrlInput" type="url" class="text-input" placeholder="https://example.com/feed.xml" required />
+            </div>
+            <div class="form-row-inline">
+              <div class="form-row flex-1">
+                <label for="srcCatSelect">默认分类</label>
+                <select id="srcCatSelect" class="select-input full-w"></select>
+              </div>
+              <button type="submit" class="btn btn-primary form-submit-btn">添加并测试</button>
+            </div>
+            <div class="form-feedback" id="addSourceFeedback"></div>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header compact">
+          <div>
+            <h3 class="card-title-sm">数据源运行状态</h3>
+            <p class="card-desc-xs">单一源暂不可达不会影响其余数据源同步。</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btnCollectInSources">立即全部同步</button>
+        </div>
+        <div class="table-wrap">
+          <table class="sources-table">
+            <thead>
+              <tr>
+                <th>数据源名称</th>
+                <th style="width: 110px;">类型</th>
+                <th style="width: 96px;">状态</th>
+                <th>最近同步结果</th>
+                <th style="width: 85px;">耗时</th>
+                <th style="width: 90px;">累计新增</th>
+                <th style="width: 78px;">启用</th>
+              </tr>
+            </thead>
+            <tbody id="sourcesTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header compact">
+          <h3 class="card-title-sm">最近采集记录</h3>
+        </div>
+        <div class="logs-list" id="logsList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部悬浮对比坞 -->
+  <div class="compare-dock hidden" id="compareDock" role="region" aria-label="已选对比模型">
+    <div class="dock-inner">
+      <div class="dock-left">
+        <span class="dock-title">已选对比 (<span id="dockCount">0</span>/4)</span>
+        <div class="dock-chips" id="dockChips"></div>
+      </div>
+      <div class="dock-actions">
+        <button class="btn btn-ghost btn-sm" id="btnClearCompare">清空</button>
+        <button class="btn btn-primary btn-sm" id="btnGoCompare">开始对比 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模型能力与真实证据抽屉 -->
+  <div class="drawer-backdrop hidden" id="drawerBackdrop"></div>
+  <aside class="drawer hidden" id="modelDrawer" aria-modal="true" role="dialog" aria-label="模型能力详情">
+    <div class="drawer-header">
+      <div id="drawerHeaderContent"></div>
+      <button class="btn btn-icon" id="btnCloseDrawer" aria-label="关闭详情">✕</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <!-- 计分与测试源说明弹窗 -->
+  <div class="modal-backdrop hidden" id="methodologyBackdrop"></div>
+  <div class="modal hidden" id="methodologyModal" role="dialog" aria-modal="true" aria-label="计分与测试源说明">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">计分与测试源说明</h2>
+        <p class="card-desc-xs">官方盲测优先 + 权威公开评测集补充标注</p>
+      </div>
+      <button class="btn btn-icon" id="btnCloseMethodology" aria-label="关闭说明">✕</button>
+    </div>
+    <div class="drawer-body" id="methodologyBody"></div>
+  </div>
+
+  <!-- 公开网站分享与手机多端访问说明弹窗 -->
+  <div class="modal-backdrop hidden" id="mobileAccessBackdrop"></div>
+  <div class="modal hidden" id="mobileAccessModal" role="dialog" aria-modal="true" aria-label="公开网址与多端访问">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title" id="mobileModalTitle">🌐 免费公开网站与手机访问</h2>
+        <p class="card-desc-xs" id="mobileModalSubtitle">支持任何手机浏览器、微信与电脑随时打开</p>
+      </div>
+      <button class="btn btn-icon" id="btnCloseMobileAccess" aria-label="关闭弹窗">✕</button>
+    </div>
+    <div class="drawer-body" id="mobileAccessBody"></div>
+  </div>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span id="footerModeText">AI大模型雷达 · 免费公网公开版</span>
+      <span>数据来源：LMArena Style Control 官方盲测 + 明确标注的公开评测基准与标准 API 定价</span>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
