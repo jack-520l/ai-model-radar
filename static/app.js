@@ -99,6 +99,10 @@
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+  function isMobileViewport() {
+    return window.matchMedia && window.matchMedia("(max-width: 768px)").matches;
+  }
+
   function isKnownStaticHost() {
     const h = (window.location.hostname || "").toLowerCase();
     return (
@@ -806,15 +810,18 @@
 
   function renderRankingTable() {
     const tbody = $("#rankingTableBody");
+    const mobileCards = $("#rankingMobileCards");
     const empty = $("#rankingEmpty");
 
     if (state.loadStatus === "loading") {
       tbody.innerHTML = "";
+      if (mobileCards) mobileCards.innerHTML = "";
       renderStatePlaceholder(empty, "loading");
       return;
     }
     if (state.loadStatus === "error") {
       tbody.innerHTML = "";
+      if (mobileCards) mobileCards.innerHTML = "";
       renderStatePlaceholder(empty, "error", loadBootstrap);
       return;
     }
@@ -852,6 +859,7 @@
 
     if (!rows.length) {
       tbody.innerHTML = "";
+      if (mobileCards) mobileCards.innerHTML = "";
       empty.classList.remove("hidden", "is-error");
       empty.textContent = "没有匹配当前筛选条件的模型。";
       return;
@@ -931,6 +939,70 @@
     tbody.querySelectorAll("[data-toggle-dock]").forEach((el) => {
       el.addEventListener("click", () => toggleDockCompare(el.dataset.toggleDock));
     });
+
+    if (mobileCards) {
+      const scoreShortLbl = getActivePresetName();
+      mobileCards.innerHTML = rows
+        .map((m, idx) => {
+          const rank = idx + 1;
+          const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
+          const inDock = state.dockCompareIds.includes(m.id);
+          const pParts = priceToCnyParts(m);
+          const priceTxt = pParts
+            ? `入 ¥${pParts.inCny.toFixed(2)} / 出 ¥${pParts.outCny.toFixed(2)}`
+            : "暂无公开标准价";
+          const blindTxt = m.verified_count === 9
+            ? "9/9 项全盲测"
+            : `${m.verified_count}/9 项盲测 · ${9 - m.verified_count} 项补充`;
+          const eloShort = isNum(m.arena_elo)
+            ? `LMArena ${m.arena_elo} Elo (#${m.arena_rank})`
+            : "无总榜官方盲测";
+
+          return `<article class="m-rank-card">
+            <div class="m-rank-head">
+              <div class="m-rank-title-wrap">
+                <span class="rank-badge ${badgeCls}">${rank}</span>
+                <div class="m-rank-name-box">
+                  <button class="model-name-btn" data-detail="${esc(m.id)}">${esc(m.name)}</button>
+                  <div class="model-sub">
+                    <span>${esc(m.vendor)} · ${esc(m.region)}</span>
+                    ${m.license_type === "开源权重" ? `<span class="tag-open">开源</span>` : ""}
+                  </div>
+                </div>
+              </div>
+              <div class="m-rank-score-box">
+                <div class="m-rank-score-val">${isNum(m.weighted) ? m.weighted.toFixed(1) : "—"}</div>
+                <div class="m-rank-score-lbl">${esc(scoreShortLbl)}</div>
+              </div>
+            </div>
+            <div class="m-rank-metrics">
+              <div class="m-metric-item">
+                <div class="m-metric-label">输入 / 输出（每10万字）</div>
+                <div class="m-metric-val">${esc(priceTxt)}</div>
+              </div>
+              <div class="m-metric-item">
+                <div class="m-metric-label">盲测覆盖项（不含价格）</div>
+                <div class="m-metric-val">${esc(blindTxt)}</div>
+              </div>
+            </div>
+            <div class="m-rank-foot">
+              <span class="m-rank-elo">${esc(eloShort)}</span>
+              <div class="m-rank-actions">
+                <button class="btn btn-xs" data-detail="${esc(m.id)}">详情</button>
+                <button class="btn btn-xs ${inDock ? "btn-compare-added" : ""}" data-toggle-dock="${esc(m.id)}">${inDock ? "已选" : "对比"}</button>
+              </div>
+            </div>
+          </article>`;
+        })
+        .join("");
+
+      mobileCards.querySelectorAll("[data-detail]").forEach((el) => {
+        el.addEventListener("click", () => openModelDrawer(el.dataset.detail));
+      });
+      mobileCards.querySelectorAll("[data-toggle-dock]").forEach((el) => {
+        el.addEventListener("click", () => toggleDockCompare(el.dataset.toggleDock));
+      });
+    }
   }
 
   function renderEvidenceBadge(ev) {
@@ -1307,13 +1379,30 @@
       })
       .join("");
     $("#radarChartContainer").innerHTML = `<svg viewBox="0 0 ${size} ${size}">${grid}${axes}${polys}</svg>`;
+    if ($("#radarChartHint")) {
+      $("#radarChartHint").textContent = isMobileViewport()
+        ? "点击下方模型名称可单独高亮（再次点击取消）"
+        : "悬停下方模型名称可单独高亮";
+    }
     const legend = $("#radarChartLegend");
     legend.innerHTML = models
-      .map((m, mi) => `<button type="button" class="radar-legend-btn" data-hl="${esc(m.id)}"><span class="legend-dot" style="background:${COMPARE_COLORS[mi % 4]}"></span>${esc(m.name)}</button>`)
+      .map((m, mi) => `<button type="button" class="radar-legend-btn ${state.radarHighlightId === m.id ? "active" : ""}" data-hl="${esc(m.id)}"><span class="legend-dot" style="background:${COMPARE_COLORS[mi % 4]}"></span>${esc(m.name)}</button>`)
       .join("");
     legend.querySelectorAll(".radar-legend-btn").forEach((b) => {
-      b.addEventListener("mouseenter", () => { state.radarHighlightId = b.dataset.hl; renderRadarChart(models); });
-      b.addEventListener("mouseleave", () => { state.radarHighlightId = null; renderRadarChart(models); });
+      b.addEventListener("mouseenter", () => {
+        if (isMobileViewport()) return;
+        state.radarHighlightId = b.dataset.hl;
+        renderRadarChart(models);
+      });
+      b.addEventListener("mouseleave", () => {
+        if (isMobileViewport()) return;
+        state.radarHighlightId = null;
+        renderRadarChart(models);
+      });
+      b.addEventListener("click", () => {
+        state.radarHighlightId = state.radarHighlightId === b.dataset.hl ? null : b.dataset.hl;
+        renderRadarChart(models);
+      });
     });
   }
 
@@ -1322,8 +1411,9 @@
     const innerW = w - padL - padR, innerH = h - padT - padB;
     const norm = normalizeWeights(state.weights);
     const yAxisLabel = getActiveScoreLabel();
+    const interactionVerb = isMobileViewport() ? "点击" : "悬停";
     if ($("#quadrantNote")) {
-      $("#quadrantNote").textContent = `横轴为综合单价（对数刻度，$/百万 Token），纵轴为${yAxisLabel}。悬停任意点可查看模型名、得分与输入/输出 10 万字估算价。`;
+      $("#quadrantNote").textContent = `横轴为综合单价（对数刻度，$/百万 Token），纵轴为${yAxisLabel}。${interactionVerb}任意点可查看模型名、得分与输入/输出 10 万字估算价。`;
     }
 
     const allPts = state.models
@@ -1399,7 +1489,7 @@
       .filter((p) => !sel.has(p.id))
       .map((p) => {
         const cxP = sx(p.logP), cyP = sy(p.score);
-        return `<circle class="q-dot" data-mid="${esc(p.id)}" cx="${cxP}" cy="${cyP}" r="4.5" fill="var(--text-muted)" opacity="0.35" style="cursor:pointer"><title>${esc(formatPtTip(p))}</title></circle>`;
+        return `<circle class="q-dot" data-mid="${esc(p.id)}" cx="${cxP}" cy="${cyP}" r="4.8" fill="var(--text-muted)" opacity="0.38" stroke="transparent" stroke-width="10" style="cursor:pointer"><title>${esc(formatPtTip(p))}</title></circle>`;
       })
       .join("");
 
@@ -1416,27 +1506,41 @@
 
     const ptMap = new Map(allPts.map((p) => [p.id, p]));
     const tip = $("#quadrantTooltip");
+    const showTipForDot = (dot) => {
+      const p = ptMap.get(dot.dataset.mid);
+      if (!p || !tip) return;
+      const rect = wrap.getBoundingClientRect();
+      const dotRect = dot.getBoundingClientRect();
+      tip.innerHTML = `<div><strong>${esc(p.name)}</strong> (${esc(p.vendor)})</div><div>${esc(yAxisLabel)}：<strong>${p.score.toFixed(1)}</strong></div><div>${esc(priceToCnyHint(p))}</div><div class="muted-sm">原价 $${p.input_price} / $${p.output_price} /M</div>`;
+      const halfPad = Math.min(110, rect.width * 0.34);
+      tip.style.left = `${Math.max(halfPad, Math.min(rect.width - halfPad, dotRect.left - rect.left + dotRect.width / 2))}px`;
+      tip.style.top = `${Math.max(66, dotRect.top - rect.top)}px`;
+      tip.classList.remove("hidden");
+    };
     wrap.querySelectorAll(".q-dot").forEach((dot) => {
-      dot.addEventListener("mouseenter", (e) => {
-        const p = ptMap.get(dot.dataset.mid);
-        if (!p || !tip) return;
-        const rect = wrap.getBoundingClientRect();
-        const dotRect = dot.getBoundingClientRect();
-        tip.innerHTML = `<div><strong>${esc(p.name)}</strong> (${esc(p.vendor)})</div><div>${esc(yAxisLabel)}：<strong>${p.score.toFixed(1)}</strong></div><div>${esc(priceToCnyHint(p))}</div><div class="muted-sm">原价 $${p.input_price} / $${p.output_price} /M</div>`;
-        tip.style.left = `${Math.max(90, Math.min(rect.width - 90, dotRect.left - rect.left + dotRect.width / 2))}px`;
-        tip.style.top = `${Math.max(58, dotRect.top - rect.top)}px`;
-        tip.classList.remove("hidden");
+      dot.addEventListener("mouseenter", () => {
+        if (!isMobileViewport()) showTipForDot(dot);
       });
       dot.addEventListener("mouseleave", () => {
-        if (tip) tip.classList.add("hidden");
+        if (!isMobileViewport() && tip) tip.classList.add("hidden");
+      });
+      dot.addEventListener("click", (e) => {
+        e.stopPropagation();
+        showTipForDot(dot);
       });
     });
+    wrap.onclick = () => {
+      if (tip) tip.classList.add("hidden");
+    };
   }
 
   function renderCompareMatrix(models) {
     const norm = normalizeWeights(state.weights);
     const cols = models.length + 1;
-    const head = `<thead><tr><th style="min-width:190px;">对比项目</th>${models.map((m, i) => `<th><span class="legend-dot" style="background:${COMPARE_COLORS[i % 4]};margin-right:6px;"></span>${esc(m.name)}</th>`).join("")}</tr></thead>`;
+    if ($("#comparePriceNote")) {
+      $("#comparePriceNote").textContent = `价格换算说明：${PRICE_ASSUMPTION_NOTE}。`;
+    }
+    const head = `<thead><tr><th>对比项目</th>${models.map((m, i) => `<th><span class="legend-dot" style="background:${COMPARE_COLORS[i % 4]};margin-right:6px;"></span>${esc(m.name)}</th>`).join("")}</tr></thead>`;
 
     const row = (label, vals, mode = "none", badge = "领先") => {
       let best = -1;
@@ -1466,7 +1570,7 @@
     };
 
     const body = [
-      `<tr class="section-row"><td colspan="${cols}">基础规格与成本（${esc(PRICE_ASSUMPTION_NOTE)}）</td></tr>`,
+      `<tr class="section-row"><td colspan="${cols}">基础规格与成本</td></tr>`,
       row("厂商与地区", models.map((m) => ({ html: `${esc(m.vendor)} · ${esc(m.region)}` }))),
       row("协议类型", models.map((m) => ({ html: esc(m.license_name) }))),
       row("官方盲测覆盖项（不含价格）", models.map((m) => ({ raw: m.verified_count, html: `${m.verified_count}/9 项盲测 · ${9 - m.verified_count} 项补充` })), "max"),
@@ -1618,6 +1722,50 @@
         });
       });
     }
+    const mobileSources = $("#sourcesMobileCards");
+    if (mobileSources) {
+      mobileSources.innerHTML = state.sources
+        .map((s) => {
+          const st = s.last_status === "ok" ? `<span class="badge badge-live">正常</span>` : s.last_status === "error" ? `<span class="badge badge-danger">异常</span>` : `<span class="badge">待同步</span>`;
+          const toggleCol = state.isStaticPublic
+            ? (s.enabled ? `<span class="badge badge-live">云端启用</span>` : `<span class="badge">已停用</span>`)
+            : `<label class="switch"><input type="checkbox" ${s.enabled ? "checked" : ""} data-toggle-src-m="${esc(s.id)}" /><span class="switch-slider"></span></label>`;
+          return `<article class="m-source-card">
+            <div class="m-source-head">
+              <span class="m-source-name">${esc(s.name)}</span>
+              ${st}
+            </div>
+            <div class="m-source-msg">${esc(s.last_message)}</div>
+            <div class="m-source-foot">
+              <span>耗时：${s.last_duration_ms ? `${s.last_duration_ms} ms` : "—"}</span>
+              ${toggleCol}
+            </div>
+          </article>`;
+        })
+        .join("");
+
+      if (!state.isStaticPublic) {
+        mobileSources.querySelectorAll("[data-toggle-src-m]").forEach((chk) => {
+          chk.addEventListener("change", async () => {
+            try {
+              const resp = await fetch("./api/sources/toggle", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: chk.dataset.toggleSrcM, enabled: chk.checked }),
+              });
+              const data = await resp.json();
+              if (!resp.ok) throw new Error(data.error || "操作失败");
+              state.sources = data.sources;
+              renderSourcesTab();
+              showToast(chk.checked ? "已启用数据源" : "已停用数据源", "ok");
+            } catch (err) {
+              showToast(err.message, "error");
+              chk.checked = !chk.checked;
+            }
+          });
+        });
+      }
+    }
     $("#logsList").innerHTML = state.logs.length
       ? state.logs.map((l) => `<div class="log-item"><div><span class="badge ${l.status === "ok" ? "badge-live" : "badge-danger"}">${l.status === "ok" ? "成功" : "异常"}</span> <strong style="margin-left:6px;">${esc(l.source_name)}</strong> <span class="muted-sm" style="margin-left:6px;">${esc(l.message)}</span></div><span class="muted-sm">${formatClockTime(l.created_at)} · ${l.duration_ms} ms</span></div>`).join("")
       : `<div class="muted-sm">暂无记录</div>`;
@@ -1761,6 +1909,14 @@
         fb.className = "form-feedback error";
       }
     });
+  }
+
+  if (window.matchMedia) {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const onMqChange = () => {
+      if (state.activeTab === "compare") renderCompareTab();
+    };
+    if (mq.addEventListener) mq.addEventListener("change", onMqChange);
   }
 
   initTheme();

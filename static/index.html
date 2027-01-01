@@ -10,16 +10,28 @@
   <!-- 极简顶部导航 -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
-        <div class="brand-logo" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" opacity="0.3"/>
-            <circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2" opacity="0.65"/>
-            <path d="M12 12L18 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
-            <circle cx="12" cy="12" r="2.2" fill="currentColor"/>
-          </svg>
+      <div class="topbar-row-brand">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" opacity="0.3"/>
+              <circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2" opacity="0.65"/>
+              <path d="M12 12L18 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <circle cx="12" cy="12" r="2.2" fill="currentColor"/>
+            </svg>
+          </div>
+          <span class="brand-title">AI大模型雷达</span>
         </div>
-        <span class="brand-title">AI大模型雷达</span>
+
+        <div class="topbar-actions">
+          <span class="sync-status" id="syncPill" title="后台定时自动同步状态">
+            <span class="status-dot" id="syncDot"></span>
+            <span id="syncText">正在同步...</span>
+          </span>
+          <button class="btn btn-ghost btn-sm" id="btnMobileAccess" title="查看免费公开网址与手机多端访问方式">🌐 分享网址</button>
+          <button class="btn btn-ghost btn-sm" id="btnCollectNow">同步</button>
+          <button class="btn btn-icon" id="btnThemeToggle" title="切换浅色 / 深色模式" aria-label="切换主题">🌙</button>
+        </div>
       </div>
 
       <nav class="nav-tabs" aria-label="主功能导航">
@@ -28,16 +40,6 @@
         <button class="nav-tab" data-tab="news">全网动向</button>
         <button class="nav-tab" data-tab="sources">采集与数据源</button>
       </nav>
-
-      <div class="topbar-actions">
-        <span class="sync-status" id="syncPill" title="后台定时自动同步状态">
-          <span class="status-dot" id="syncDot"></span>
-          <span id="syncText">正在同步...</span>
-        </span>
-        <button class="btn btn-ghost btn-sm" id="btnMobileAccess" title="查看免费公开网址与手机多端访问方式">🌐 分享网址</button>
-        <button class="btn btn-ghost btn-sm" id="btnCollectNow">同步</button>
-        <button class="btn btn-icon" id="btnThemeToggle" title="切换浅色 / 深色模式" aria-label="切换主题">🌙</button>
-      </div>
     </div>
   </header>
 
@@ -97,7 +99,7 @@
           </div>
         </div>
 
-        <div class="table-wrap">
+        <div class="table-wrap" id="rankingTableWrap">
           <table class="rank-table">
             <thead>
               <tr>
@@ -121,6 +123,7 @@
             <tbody id="rankingTableBody"></tbody>
           </table>
         </div>
+        <div class="mobile-rank-cards" id="rankingMobileCards"></div>
         <div class="empty-state hidden" id="rankingEmpty">没有匹配当前筛选条件的模型。</div>
       </div>
     </section>
@@ -154,7 +157,7 @@
           <div class="card-header compact">
             <div>
               <h3 class="card-title-sm">六维能力雷达图</h3>
-              <p class="card-desc-xs">悬停下方模型名称可单独高亮</p>
+              <p class="card-desc-xs" id="radarChartHint">悬停下方模型名称可单独高亮</p>
             </div>
           </div>
           <div class="svg-chart-wrap" id="radarChartContainer"></div>
@@ -180,7 +183,8 @@
             <p class="card-desc-xs">每项均标明是 <strong>官方盲测</strong> 还是 <strong>无盲测补充评测源</strong></p>
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="compare-price-note" id="comparePriceNote">价格换算：按 1 汉字 ≈ 1 Token（0.1M Token）、1 USD = 7.2 CNY 分别估算输入/输出 10 万字费用（估算值，实际因模型分词和汇率而异）。</div>
+        <div class="table-wrap compare-table-wrap">
           <table class="compare-table" id="compareMatrixTable"></table>
         </div>
       </div>
@@ -277,7 +281,7 @@
           </div>
           <button class="btn btn-ghost btn-sm" id="btnCollectInSources">立即全部同步</button>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap" id="sourcesTableWrap">
           <table class="sources-table">
             <thead>
               <tr>
@@ -293,6 +297,7 @@
             <tbody id="sourcesTableBody"></tbody>
           </table>
         </div>
+        <div class="mobile-source-cards" id="sourcesMobileCards"></div>
       </div>
 
       <div class="card">
