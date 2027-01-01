@@ -16,8 +16,11 @@
     ["Meta", ["meta ai", "llama", "muse wonder", "muse spark"]],
     ["xAI Grok", ["xai", "grok"]],
     ["百度文心", ["ernie", "文心", "baidu", "百度"]],
-    ["字节豆包", ["doubao", "dola seed", "豆包", "bytedance", "字节跳动"]],
+    ["字节豆包", ["doubao", "dola seed", "seed-2.", "seed2.", "豆包", "bytedance", "字节跳动"]],
+    ["腾讯混元", ["hunyuan", "hy4", "腾讯混元", "tencent"]],
+    ["阶跃星辰", ["stepfun", "step-5", "step 5", "step-3", "阶跃星辰"]],
     ["Mistral", ["mistral", "mixtral"]],
+    ["Microsoft AI", ["mai-code", "microsoft ai", "phi-"]],
   ];
 
   const state = {

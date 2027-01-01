@@ -40,8 +40,11 @@ TAG_RULES: list[tuple[str, list[str]]] = [
     ("Meta", ["meta ai", "llama", "muse wonder", "muse spark"]),
     ("xAI Grok", ["xai", "grok"]),
     ("百度文心", ["ernie", "文心", "baidu", "百度"]),
-    ("字节豆包", ["doubao", "dola seed", "豆包", "bytedance", "字节跳动"]),
+    ("字节豆包", ["doubao", "dola seed", "seed-2.", "seed2.", "豆包", "bytedance", "字节跳动"]),
+    ("腾讯混元", ["hunyuan", "hy4", "腾讯混元", "tencent"]),
+    ("阶跃星辰", ["stepfun", "step-5", "step 5", "step-3", "阶跃星辰"]),
     ("Mistral", ["mistral", "mixtral"]),
+    ("Microsoft AI", ["mai-code", "microsoft ai", "phi-"]),
 ]
 
 CATEGORY_RULES: list[tuple[str, list[str]]] = [
@@ -932,10 +935,18 @@ class AutoCollector:
             "offset": "0",
             "length": "100",
         }
-        resp = requests.get("https://datasets-server.huggingface.co/filter", params=params, headers=HTTP_HEADERS, timeout=(4, 9))
-        resp.raise_for_status()
-        rows = resp.json().get("rows") or []
-        return meta["id"], normalize_board_rows(rows, is_agent=(cfg == "agent"))
+        last_exc: Exception | None = None
+        for attempt in range(2):
+            try:
+                resp = requests.get("https://datasets-server.huggingface.co/filter", params=params, headers=HTTP_HEADERS, timeout=(5, 14))
+                resp.raise_for_status()
+                rows = resp.json().get("rows") or []
+                return meta["id"], normalize_board_rows(rows, is_agent=(cfg == "agent"))
+            except Exception as exc:
+                last_exc = exc
+                if attempt == 0:
+                    time.sleep(0.8)
+        raise last_exc or RuntimeError("LMArena 请求失败")
 
     def fetch_lmarena_hf(self, source_name: str) -> tuple[list[dict[str, Any]], int]:
         boards: dict[str, dict[str, dict[str, Any]]] = {}

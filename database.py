@@ -15,7 +15,7 @@ from typing import Any, Iterator
 
 from seed_data import INITIAL_MODELS, INITIAL_NEWS, INITIAL_SOURCES
 
-SCHEMA_VERSION = "v4_full_ranked"
+SCHEMA_VERSION = "v5_full_43_models"
 FEATURE_KEYS = (
     "code_debug",
     "frontend_ui",

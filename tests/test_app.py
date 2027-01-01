@@ -33,7 +33,23 @@ class RadarV4Tests(unittest.TestCase):
         ids = {b["id"] for b in LMARENA_BOARDS_META}
         self.assertIn("text_style_control:overall", ids)
         self.assertIn("vision_style_control:overall", ids)
-        self.assertEqual(len(INITIAL_MODELS), 24)
+        self.assertEqual(len(INITIAL_MODELS), 43)
+        model_ids = {m["id"] for m in INITIAL_MODELS}
+        for required_id in (
+            "grok-4-7",
+            "grok-4-6",
+            "doubao-seed-2-2-turbo",
+            "doubao-seed-2-1-pro",
+            "dola-seed-2-0-pro",
+            "qwen4-max",
+            "tencent-hy4",
+            "tencent-hy4-1-flash",
+            "ernie-5-5-flash",
+            "step-5",
+            "mistral-5-flash",
+            "mai-code-2-1",
+        ):
+            self.assertIn(required_id, model_ids)
         self.assertEqual(len(DIMENSIONS), 6)
         self.assertEqual(len(FEATURES), 10)
         self.assertEqual(sum(DEFAULT_WEIGHTS.values()), 100)
@@ -122,7 +138,7 @@ class RadarV4Tests(unittest.TestCase):
             models = {m["id"]: m for m in db.get_all_models()}
             self.assertAlmostEqual(models["deepseek-v4-pro"]["input_price"], 1.32, places=2)
             # 未上架 OpenRouter 的国产模型保留厂商官方定价与定价来源说明
-            self.assertAlmostEqual(models["dola-seed-2-0-pro"]["input_price"], 0.50, places=2)
+            self.assertAlmostEqual(models["dola-seed-2-0-pro"]["input_price"], 0.44, places=2)
             self.assertIn("火山引擎", models["dola-seed-2-0-pro"]["price_source"])
 
     def test_cost_score_and_rss_security(self) -> None:
@@ -148,7 +164,7 @@ class RadarV4Tests(unittest.TestCase):
             self.assertTrue(out_json.is_file())
             self.assertTrue(payload["static_mode"])
             self.assertEqual(payload["settings"]["auto_interval_minutes"], 30)
-            self.assertEqual(len(payload["models"]), 24)
+            self.assertEqual(len(payload["models"]), 43)
             self.assertTrue(payload["public_info"]["public_url"].startswith("https://"))
 
         index_html = (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
