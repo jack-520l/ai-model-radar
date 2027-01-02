@@ -14,6 +14,7 @@
 
       "subtab.all": "全部模型",
       "subtab.flagship": "旗舰对比",
+      "subtab.domesticBench": "国内对标",
 
       "hero.overallTop": "综合第一",
       "hero.valueTop": "高能力中最省钱",

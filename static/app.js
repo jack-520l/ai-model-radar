@@ -2238,19 +2238,24 @@
   }
 
   function switchSubtab(subtab) {
-    state.rankingSubtab = subtab === "flagship" ? "flagship" : "all";
+    state.rankingSubtab = subtab === "flagship" || subtab === "domestic-bench" ? subtab : "all";
     $$("#rankingSubtabs [data-subtab]").forEach((b) => {
       b.classList.toggle("active", b.dataset.subtab === state.rankingSubtab);
     });
     $("#subpanel-all")?.classList.toggle("active", state.rankingSubtab === "all");
     $("#subpanel-flagship")?.classList.toggle("active", state.rankingSubtab === "flagship");
-    $("#flagshipInlineNotice")?.classList.toggle("hidden", state.rankingSubtab !== "flagship");
-    if (state.rankingSubtab === "flagship") renderFlagshipTab();
+    $("#subpanel-domestic-bench")?.classList.toggle("active", state.rankingSubtab === "domestic-bench");
+    $("#flagshipInlineNotice")?.classList.toggle("hidden", state.rankingSubtab === "all");
+    if (state.rankingSubtab === "flagship" || state.rankingSubtab === "domestic-bench") renderFlagshipTab();
   }
 
   function switchTab(tab, subtab = null) {
     if (tab === "flagship") {
       switchTab("ranking", "flagship");
+      return;
+    }
+    if (tab === "domestic-bench" || tab === "bench") {
+      switchTab("ranking", "domestic-bench");
       return;
     }
     if (tab === "all") {
@@ -2268,7 +2273,7 @@
     $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tab}`));
     if (tab === "ranking" && subtab) {
       switchSubtab(subtab);
-    } else if (tab === "ranking" && state.rankingSubtab === "flagship") {
+    } else if (tab === "ranking" && (state.rankingSubtab === "flagship" || state.rankingSubtab === "domestic-bench")) {
       renderFlagshipTab();
     }
     renderCompareDock();
@@ -2283,7 +2288,7 @@
     const hash = (window.location.hash || "").replace(/^#\/?/, "").trim().toLowerCase();
     const params = new URLSearchParams(window.location.search || "");
     const route = hash || (params.get("tab") || "").trim().toLowerCase();
-    if (route === "sources" || route === "guide" || route === "compare" || route === "news" || route === "flagship" || route === "all" || route === "ranking") {
+    if (route === "sources" || route === "guide" || route === "compare" || route === "news" || route === "flagship" || route === "domestic-bench" || route === "bench" || route === "all" || route === "ranking") {
       switchTab(route);
     }
   }

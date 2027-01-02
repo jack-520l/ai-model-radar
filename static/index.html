@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="app.title">AI大模型雷达 · AI大模型榜单与对比</title>
-  <link rel="stylesheet" href="./styles.css?v=20270102k" />
+  <link rel="stylesheet" href="./styles.css?v=20270102l" />
 </head>
 <body>
   <!-- 极简顶部导航：主导航仅保留 榜单 / 对比 / 动向 -->
@@ -75,6 +75,7 @@
         <div class="segmented subtab-segmented" id="rankingSubtabs" role="tablist" aria-label="榜单视图切换">
           <button type="button" class="seg-btn active" data-subtab="all" data-i18n="subtab.all">全部模型</button>
           <button type="button" class="seg-btn" data-subtab="flagship" data-i18n="subtab.flagship">旗舰对比</button>
+          <button type="button" class="seg-btn" data-subtab="domestic-bench" data-i18n="subtab.domesticBench">国内对标</button>
         </div>
         <span class="subtab-hint hidden" id="flagshipInlineNotice">
           <span data-i18n="flagship.estimateNotice">按本站评分估算，不代表实际体验等同。</span>
@@ -188,7 +189,10 @@
           </div>
           <div class="mobile-flagship-cards" id="flagshipMobileCards"></div>
         </div>
+      </div>
 
+      <!-- 子视图 C：国内对标（独立子标签） -->
+      <div class="subpanel" id="subpanel-domestic-bench">
         <div class="card">
           <div class="card-header compact">
             <div>
@@ -491,7 +495,7 @@
     </div>
   </footer>
 
-  <script src="./i18n.js?v=20270102k"></script>
-  <script src="./app.js?v=20270102k"></script>
+  <script src="./i18n.js?v=20270102l"></script>
+  <script src="./app.js?v=20270102l"></script>
 </body>
 </html>
