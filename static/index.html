@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="app.title">AI大模型雷达 · 实时盲测榜单与动向</title>
-  <link rel="stylesheet" href="./styles.css?v=20270102h" />
+  <link rel="stylesheet" href="./styles.css?v=20270102i" />
 </head>
 <body>
   <!-- 极简顶部导航：主导航仅保留 榜单 / 对比 / 动向 -->
@@ -105,7 +105,8 @@
                 <button class="seg-btn" data-filter="global" data-i18n="ranking.filterGlobal">海外</button>
               </div>
               <label class="qual-toggle" for="chkOnlyQualified">
-                <input type="checkbox" id="chkOnlyQualified" />
+                <input type="checkbox" id="chkOnlyQualified" class="qual-switch-input" role="switch" />
+                <span class="qual-switch-track" aria-hidden="true"></span>
                 <span data-i18n="ranking.onlyQualified">只看盲测达标模型</span>
               </label>
             </div>
@@ -438,7 +439,7 @@
     </div>
   </footer>
 
-  <script src="./i18n.js?v=20270102h"></script>
-  <script src="./app.js?v=20270102h"></script>
+  <script src="./i18n.js?v=20270102i"></script>
+  <script src="./app.js?v=20270102i"></script>
 </body>
 </html>
