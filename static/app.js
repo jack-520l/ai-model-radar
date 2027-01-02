@@ -1231,8 +1231,10 @@
             <span class="hero-card-label">${esc(c.label)}</span>
             <span class="hero-card-score">${esc(c.scoreTxt)}</span>
           </div>
-          <div class="hero-card-model">${esc(mName(c.model))}</div>
-          <div class="hero-card-meta">${c.metaHtml}</div>
+          <div class="hero-card-main-row">
+            <div class="hero-card-model">${esc(mName(c.model))}</div>
+            <div class="hero-card-meta">${c.metaHtml}</div>
+          </div>
           ${c.refBadge ? `<div class="hero-ref-row"><span class="hero-ref-badge">${esc(c.refBadge)}</span></div>` : ""}
         </button>`
       )
@@ -1693,6 +1695,55 @@
       return "";
     };
 
+    // 按 43 款全量模型计算每个维度的百分位（用于 4 档颜色深浅）
+    const dimSortedMap = {};
+    CAPABILITY_DIMS.forEach((d) => {
+      dimSortedMap[d.key] = state.models
+        .map((x) => Number(x.dimensions?.[d.key]))
+        .filter(isNum)
+        .sort((a, b) => a - b);
+    });
+    const getPercentileTier = (dimKey, val) => {
+      const arr = dimSortedMap[dimKey] || [];
+      if (!arr.length || !isNum(val)) return "t1";
+      let lessOrEq = 0;
+      for (let i = 0; i < arr.length; i += 1) {
+        if (arr[i] <= val + 1e-9) lessOrEq += 1;
+      }
+      const pct = lessOrEq / arr.length;
+      if (pct >= 0.75) return "t4";
+      if (pct >= 0.50) return "t3";
+      if (pct >= 0.25) return "t2";
+      return "t1";
+    };
+
+    const renderCapMiniBars = (m, isMobile = false) => {
+      const ev = m.evidence || {};
+      const shortEnMap = { reasoning: "Reas", coding: "Code", agent: "Agnt", multimodal: "Vis", language: "Writ" };
+      const colsHtml = CAPABILITY_DIMS.map((d) => {
+        const raw = m.dimensions?.[d.key];
+        const hasV = isNum(raw);
+        const val = hasV ? Number(raw) : null;
+        const dimEv = ev[`dim_${d.key}`];
+        const src = dimEv?.source || "external_bench";
+        const kind = src === "live" ? "live" : src === "unsupported" ? "unsup" : "ext";
+        const tier = kind === "unsup" ? "" : getPercentileTier(d.key, val);
+        const lbl = isEn() ? shortEnMap[d.key] : d.short;
+        const fullDim = capDimShort(d);
+        const srcTxt = src === "live"
+          ? `${t("compare.tagLive")}${evBoard(dimEv) ? ` · ${evBoard(dimEv)}` : ""}`
+          : src === "unsupported"
+            ? t("compare.tagUnsupported")
+            : `${isEn() ? "Public Bench" : "补充评测"}${evBoard(dimEv) ? ` · ${evBoard(dimEv)}` : ""}`;
+        const tip = `${fullDim}: ${hasV ? val.toFixed(1) : "—"} (${srcTxt})`;
+        return `<div class="cap-block-col" title="${esc(tip)}" aria-label="${esc(tip)}">
+          <div class="cap-block-cell ${kind} ${tier}">${hasV ? val.toFixed(1) : "—"}</div>
+          <span class="cap-bar-lbl">${esc(lbl)}</span>
+        </div>`;
+      }).join("");
+      return `<div class="cap-blocks ${isMobile ? "cap-blocks-mobile" : ""}">${colsHtml}</div>`;
+    };
+
     const renderDesktopRow = (m, rank) => {
       const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
       const deltaHtml = renderRankDeltaHtml(m.id);
@@ -1756,6 +1807,7 @@
           </div>
         </td>
         <td>${scoreCell}</td>
+        <td>${renderCapMiniBars(m, false)}</td>
         <td>
           <div class="primary-metric">${eloTitle}</div>
           ${sourceNote}
@@ -1773,7 +1825,7 @@
     const desktopParts = rankedRows.map((m, idx) => renderDesktopRow(m, idx + 1));
     if (insufficientRows.length) {
       desktopParts.push(
-        `<tr class="insufficient-divider-row"><td colspan="6"><strong>${esc(t("ranking.insufficientTitle", { count: insufficientRows.length }))}</strong><div class="muted-sm" style="margin-top:2px;">${esc(t("ranking.insufficientNote", { min: MIN_BLIND_FOR_RANK }))}</div></td></tr>`
+        `<tr class="insufficient-divider-row"><td colspan="7"><strong>${esc(t("ranking.insufficientTitle", { count: insufficientRows.length }))}</strong><div class="muted-sm" style="margin-top:2px;">${esc(t("ranking.insufficientNote", { min: MIN_BLIND_FOR_RANK }))}</div></td></tr>`
       );
       insufficientRows.forEach((m) => desktopParts.push(renderDesktopRow(m, null)));
     }
@@ -1820,6 +1872,17 @@
               <div class="m-rank-score-val">${isNum(m.weighted) ? m.weighted.toFixed(1) : "—"}</div>
               <div class="m-rank-score-lbl">${rank !== null ? esc(scoreShortLbl) : esc(t("ranking.refScoreSuffix", { label: scoreShortLbl }))}</div>
             </div>
+          </div>
+          <div class="m-cap-bars-wrap">
+            <div class="m-cap-bars-head">
+              <span>${esc(t("ranking.colCaps"))}</span>
+              <span class="caps-th-legend">
+                <span class="caps-scale-swatches" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i></span>
+                <span>${esc(t("ranking.capsLegendPos"))}</span>
+                <span class="caps-leg-dot ext"></span><span>${esc(t("ranking.capsLegendExt"))}</span>
+              </span>
+            </div>
+            ${renderCapMiniBars(m, true)}
           </div>
           <div class="m-rank-metrics">
             <div class="m-metric-item">
@@ -2760,6 +2823,21 @@
   }
 
   function bindEvents() {
+    const mobileMenuBtn = $("#btnMobileMenu");
+    const topbarActions = $("#topbarActions");
+    if (mobileMenuBtn && topbarActions) {
+      mobileMenuBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const open = topbarActions.classList.toggle("mobile-open");
+        mobileMenuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      document.addEventListener("click", (e) => {
+        if (topbarActions.classList.contains("mobile-open") && !topbarActions.contains(e.target) && e.target !== mobileMenuBtn) {
+          topbarActions.classList.remove("mobile-open");
+          mobileMenuBtn.setAttribute("aria-expanded", "false");
+        }
+      });
+    }
     $$("#langSwitch [data-lang-opt]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const nextLang = btn.dataset.langOpt;
