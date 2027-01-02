@@ -147,6 +147,18 @@ class RadarDB:
                     now,
                 ),
             )
+            conn.execute(
+                """
+                UPDATE models
+                SET tagline = ?, pros_json = ?
+                WHERE id = ?
+                """,
+                (
+                    m["tagline"],
+                    json.dumps(m["pros"], ensure_ascii=False),
+                    m["id"],
+                ),
+            )
 
     def init_and_seed(self) -> None:
         now = utc_now_iso()

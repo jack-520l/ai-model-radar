@@ -181,6 +181,10 @@ class RadarV4Tests(unittest.TestCase):
         index_html = (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="./styles.css', index_html)
         self.assertIn('src="./app.js', index_html)
+        for m in INITIAL_MODELS:
+            blob = " ".join([m.get("tagline", ""), *m.get("pros", []), *m.get("cons", [])])
+            self.assertNotIn("10/10", blob, f"{m['id']} still contains hardcoded 10/10")
+            self.assertNotIn("9/10", blob, f"{m['id']} still contains hardcoded 9/10")
 
     def test_news_relevance_summary_cleanup_and_429_retry(self) -> None:
         self.assertFalse(is_ai_llm_relevant("深入解析 Honeycomb 从 Lambda 函数向托管实例的转型", "云原生迁移实践", "InfoQ 中文技术与AI"))

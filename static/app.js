@@ -3,6 +3,7 @@
   const COMPARE_COLORS = ["#2563eb", "#0d9488", "#d97706", "#db2777"];
   const USD_TO_CNY = 7.2;
   const TOKENS_PER_100K_CHARS_M = 0.1; // 1 汉字 ≈ 1 Token，即 10 万字 ≈ 0.1M Token
+  const MIN_BLIND_FOR_RANK = 5; // 正式名次最低盲测覆盖门槛：少于 5/9 项标记“数据不足”并排在榜单下方
   const PRICE_ASSUMPTION_NOTE = "按 1 汉字 ≈ 1 Token（0.1M Token）、1 USD = 7.2 CNY 换算（估算值，实际因模型分词和汇率而异）";
 
   const BLIND_FEATURE_KEYS = [
@@ -125,6 +126,10 @@
 
   function isNum(v) {
     return v !== null && v !== undefined && Number.isFinite(Number(v));
+  }
+
+  function isInsufficientData(m) {
+    return Number(m?.verified_count || 0) < MIN_BLIND_FOR_RANK;
   }
 
   function hasAnyPrice(m) {
@@ -724,10 +729,12 @@
   }
 
   function renderSummaryStrip() {
+    const rankedCount = state.models.filter((m) => !isInsufficientData(m)).length;
+    const insuffCount = state.models.length - rankedCount;
     const fullLive = state.models.filter((m) => m.verified_count === 9).length;
     const scoreDate = state.dataTimestamps.score_date || "同步中";
     const liveUpdated = formatDateTime(state.dataTimestamps.live_updated_at || state.syncState.last_sync_at);
-    $("#summaryLine").textContent = `${state.models.length} 款模型参评（${fullLive} 款 9/9 全盲测 / ${state.models.length - fullLive} 款含补充评测） · 评分数据日期：${scoreDate} · 资讯与价格更新：${liveUpdated}`;
+    $("#summaryLine").textContent = `${rankedCount} 款正式上榜（${fullLive} 款 9/9 全盲测） / ${insuffCount} 款数据不足（盲测 <5/9 暂不排名） · 评分数据日期：${scoreDate} · 资讯与价格更新：${liveUpdated}`;
     const latest = state.news.find((n) => n.category !== "站内公告") || state.news[0];
     if (latest) {
       $("#latestHeadlineText").textContent = latest.title;
@@ -847,15 +854,18 @@
     }
 
     const cmpNullableDesc = (a, b) => (isNum(b) ? Number(b) : -Infinity) - (isNum(a) ? Number(a) : -Infinity);
+    const sortFn = (a, b) => {
+      if (state.modelSort === "elo") return cmpNullableDesc(a.arena_elo, b.arena_elo);
+      if (state.modelSort === "coding") return cmpNullableDesc(a.dimensions.coding, b.dimensions.coding);
+      if (state.modelSort === "chinese") return cmpNullableDesc(a.dimensions.language, b.dimensions.language);
+      if (state.modelSort === "price_asc") {
+        return (isNum(a.avgP) ? Number(a.avgP) : Infinity) - (isNum(b.avgP) ? Number(b.avgP) : Infinity);
+      }
+      return cmpNullableDesc(a.weighted, b.weighted);
+    };
 
-    if (state.modelSort === "elo") rows.sort((a, b) => cmpNullableDesc(a.arena_elo, b.arena_elo));
-    else if (state.modelSort === "coding") rows.sort((a, b) => cmpNullableDesc(a.dimensions.coding, b.dimensions.coding));
-    else if (state.modelSort === "chinese") rows.sort((a, b) => cmpNullableDesc(a.dimensions.language, b.dimensions.language));
-    else if (state.modelSort === "price_asc") {
-      rows.sort((a, b) => (isNum(a.avgP) ? Number(a.avgP) : Infinity) - (isNum(b.avgP) ? Number(b.avgP) : Infinity));
-    } else {
-      rows.sort((a, b) => cmpNullableDesc(a.weighted, b.weighted));
-    }
+    const rankedRows = rows.filter((m) => !isInsufficientData(m)).sort(sortFn);
+    const insufficientRows = rows.filter((m) => isInsufficientData(m)).sort(sortFn);
 
     if (!rows.length) {
       tbody.innerHTML = "";
@@ -866,72 +876,82 @@
     }
     empty.classList.add("hidden");
 
-    tbody.innerHTML = rows
-      .map((m, idx) => {
-        const rank = idx + 1;
-        const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
-        const inDock = state.dockCompareIds.includes(m.id);
-        const ev = m.evidence || {};
-        const highlights = Array.isArray(ev._highlights) ? ev._highlights : [];
-        const extSources = Array.isArray(ev._ext_sources) ? ev._ext_sources : [];
+    const renderDesktopRow = (m, rank) => {
+      const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
+      const rankCellHtml = rank !== null
+        ? `<span class="rank-badge ${badgeCls}">${rank}</span>`
+        : `<span class="rank-na-badge" title="官方盲测少于 ${MIN_BLIND_FOR_RANK}/9 项，暂不计入正式名次">数据不足</span>`;
+      const inDock = state.dockCompareIds.includes(m.id);
+      const ev = m.evidence || {};
+      const highlights = Array.isArray(ev._highlights) ? ev._highlights : [];
+      const extSources = Array.isArray(ev._ext_sources) ? ev._ext_sources : [];
+      const blindLabel = m.verified_count === 9 ? "9/9 全盲测" : `${m.verified_count}/9 盲测`;
 
-        const eloTitle = isNum(m.arena_elo)
-          ? `${m.arena_elo} Elo${isNum(m.arena_rank) ? ` (#${m.arena_rank})` : ""}`
-          : `<span class="ext-source-note">无总榜官方盲测</span>`;
+      const eloTitle = isNum(m.arena_elo)
+        ? `${m.arena_elo} Elo${isNum(m.arena_rank) ? ` (#${m.arena_rank})` : ""}`
+        : `<span class="ext-source-note">无总榜官方盲测</span>`;
 
-        let sourceNote = "";
-        if (extSources.length > 0) {
-          sourceNote = `<div class="sub-text"><span class="ext-source-note">${m.verified_count}/9 盲测</span> · 补充 ${esc(extSources.slice(0, 2).join(" / "))}</div>`;
-        } else if (highlights.length > 0) {
-          sourceNote = `<div class="sub-text"><span class="highlight-tags">${esc(highlights.join(" · "))}</span> · 9/9 全盲测</div>`;
-        } else {
-          sourceNote = `<div class="sub-text">${m.arena_votes ? `${m.arena_votes.toLocaleString()} 票` : "同步中"} · 9/9 全盲测</div>`;
-        }
+      let sourceNote = "";
+      if (extSources.length > 0) {
+        sourceNote = `<div class="sub-text"><span class="ext-source-note">${blindLabel}</span> · 补充 ${esc(extSources.slice(0, 2).join(" / "))}</div>`;
+      } else if (highlights.length > 0) {
+        sourceNote = `<div class="sub-text"><span class="highlight-tags">${esc(highlights.join(" · "))}</span> · ${blindLabel}</div>`;
+      } else {
+        sourceNote = `<div class="sub-text">${m.arena_votes ? `${m.arena_votes.toLocaleString()} 票` : "同步中"} · ${blindLabel}</div>`;
+      }
 
-        const scoreCell = isNum(m.weighted)
-          ? `<div class="score-wrap">
-              <span class="score-num">${m.weighted.toFixed(1)}</span>
-              <div class="progress-track"><div class="progress-fill" style="width:${Math.max(8, Math.min(100, m.weighted)).toFixed(1)}%"></div></div>
-            </div>`
-          : `<span class="muted-sm">同步中</span>`;
+      const scoreCell = isNum(m.weighted)
+        ? `<div class="score-wrap">
+            <span class="score-num">${m.weighted.toFixed(1)}</span>
+            <div class="progress-track"><div class="progress-fill" style="width:${Math.max(8, Math.min(100, m.weighted)).toFixed(1)}%"></div></div>
+          </div>`
+        : `<span class="muted-sm">同步中</span>`;
 
-        let priceLine = "";
-        const pParts = priceToCnyParts(m);
-        if (pParts) {
-          const priceOrigin = m.openrouter_matched_id
-            ? `API 定价 $${m.input_price}/$${m.output_price} · ${formatContext(m.context_k)}`
-            : `API 定价 · ${esc(m.price_source || "官方定价")} ($${m.input_price}/$${m.output_price})`;
-          priceLine = `<div class="primary-metric" title="${esc(PRICE_ASSUMPTION_NOTE)}">入 ¥${pParts.inCny.toFixed(2)} / 出 ¥${pParts.outCny.toFixed(2)}</div><div class="sub-text">${priceOrigin}</div>`;
-        } else {
-          priceLine = `<div class="primary-metric muted-sm">暂无公开标准价</div><div class="sub-text">${formatContext(m.context_k)} 上下文</div>`;
-        }
+      let priceLine = "";
+      const pParts = priceToCnyParts(m);
+      if (pParts) {
+        const priceOrigin = m.openrouter_matched_id
+          ? `API 定价 $${m.input_price}/$${m.output_price} · ${formatContext(m.context_k)}`
+          : `API 定价 · ${esc(m.price_source || "官方定价")} ($${m.input_price}/$${m.output_price})`;
+        priceLine = `<div class="primary-metric" title="${esc(PRICE_ASSUMPTION_NOTE)}">入 ¥${pParts.inCny.toFixed(2)} / 出 ¥${pParts.outCny.toFixed(2)}</div><div class="sub-text">${priceOrigin}</div>`;
+      } else {
+        priceLine = `<div class="primary-metric muted-sm">暂无公开标准价</div><div class="sub-text">${formatContext(m.context_k)} 上下文</div>`;
+      }
 
-        return `
-        <tr>
-          <td><span class="rank-badge ${badgeCls}">${rank}</span></td>
-          <td>
-            <button class="model-name-btn" data-detail="${esc(m.id)}">${esc(m.name)}</button>
-            <div class="model-sub">
-              <span>${esc(m.vendor)} · ${esc(m.region)}</span>
-              ${m.license_type === "开源权重" ? `<span class="tag-open">开源</span>` : ""}
-              ${highlights.length && extSources.length ? `<span class="highlight-tags" style="font-size:11px;">${esc(highlights[0])}</span>` : ""}
-            </div>
-          </td>
-          <td>${scoreCell}</td>
-          <td>
-            <div class="primary-metric">${eloTitle}</div>
-            ${sourceNote}
-          </td>
-          <td>${priceLine}</td>
-          <td>
-            <div class="row-actions">
-              <button class="btn btn-xs" data-detail="${esc(m.id)}">详情</button>
-              <button class="btn btn-xs ${inDock ? "btn-compare-added" : ""}" data-toggle-dock="${esc(m.id)}">${inDock ? "已选" : "对比"}</button>
-            </div>
-          </td>
-        </tr>`;
-      })
-      .join("");
+      return `
+      <tr>
+        <td>${rankCellHtml}</td>
+        <td>
+          <button class="model-name-btn" data-detail="${esc(m.id)}">${esc(m.name)}</button>
+          <div class="model-sub">
+            <span>${esc(m.vendor)} · ${esc(m.region)}</span>
+            ${m.license_type === "开源权重" ? `<span class="tag-open">开源</span>` : ""}
+            ${highlights.length && extSources.length ? `<span class="highlight-tags" style="font-size:11px;">${esc(highlights[0])}</span>` : ""}
+          </div>
+        </td>
+        <td>${scoreCell}</td>
+        <td>
+          <div class="primary-metric">${eloTitle}</div>
+          ${sourceNote}
+        </td>
+        <td>${priceLine}</td>
+        <td>
+          <div class="row-actions">
+            <button class="btn btn-xs" data-detail="${esc(m.id)}">详情</button>
+            <button class="btn btn-xs ${inDock ? "btn-compare-added" : ""}" data-toggle-dock="${esc(m.id)}">${inDock ? "已选" : "对比"}</button>
+          </div>
+        </td>
+      </tr>`;
+    };
+
+    const desktopParts = rankedRows.map((m, idx) => renderDesktopRow(m, idx + 1));
+    if (insufficientRows.length) {
+      desktopParts.push(
+        `<tr class="insufficient-divider-row"><td colspan="6"><strong>数据不足 · 暂不计入正式名次（${insufficientRows.length} 款）</strong><div class="muted-sm" style="margin-top:2px;">官方盲测覆盖少于 ${MIN_BLIND_FOR_RANK}/9，暂不参与排名，不代表模型能力较弱（参考得分沿用相同公式与权重）。</div></td></tr>`
+      );
+      insufficientRows.forEach((m) => desktopParts.push(renderDesktopRow(m, null)));
+    }
+    tbody.innerHTML = desktopParts.join("");
 
     tbody.querySelectorAll("[data-detail]").forEach((el) => {
       el.addEventListener("click", () => openModelDrawer(el.dataset.detail));
@@ -942,59 +962,68 @@
 
     if (mobileCards) {
       const scoreShortLbl = getActivePresetName();
-      mobileCards.innerHTML = rows
-        .map((m, idx) => {
-          const rank = idx + 1;
-          const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
-          const inDock = state.dockCompareIds.includes(m.id);
-          const pParts = priceToCnyParts(m);
-          const priceTxt = pParts
-            ? `入 ¥${pParts.inCny.toFixed(2)} / 出 ¥${pParts.outCny.toFixed(2)}`
-            : "暂无公开标准价";
-          const blindTxt = m.verified_count === 9
-            ? "9/9 项全盲测"
-            : `${m.verified_count}/9 项盲测 · ${9 - m.verified_count} 项补充`;
-          const eloShort = isNum(m.arena_elo)
-            ? `LMArena ${m.arena_elo} Elo (#${m.arena_rank})`
-            : "无总榜官方盲测";
+      const renderMobileCard = (m, rank) => {
+        const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
+        const rankHtml = rank !== null
+          ? `<span class="rank-badge ${badgeCls}">${rank}</span>`
+          : `<span class="rank-na-badge">数据不足</span>`;
+        const inDock = state.dockCompareIds.includes(m.id);
+        const pParts = priceToCnyParts(m);
+        const priceTxt = pParts
+          ? `入 ¥${pParts.inCny.toFixed(2)} / 出 ¥${pParts.outCny.toFixed(2)}`
+          : "暂无公开标准价";
+        const blindTxt = m.verified_count === 9
+          ? "9/9 项全盲测"
+          : `${m.verified_count}/9 项盲测 · ${9 - m.verified_count} 项补充`;
+        const eloShort = isNum(m.arena_elo)
+          ? `LMArena ${m.arena_elo} Elo (#${m.arena_rank})`
+          : "无总榜官方盲测";
 
-          return `<article class="m-rank-card">
-            <div class="m-rank-head">
-              <div class="m-rank-title-wrap">
-                <span class="rank-badge ${badgeCls}">${rank}</span>
-                <div class="m-rank-name-box">
-                  <button class="model-name-btn" data-detail="${esc(m.id)}">${esc(m.name)}</button>
-                  <div class="model-sub">
-                    <span>${esc(m.vendor)} · ${esc(m.region)}</span>
-                    ${m.license_type === "开源权重" ? `<span class="tag-open">开源</span>` : ""}
-                  </div>
+        return `<article class="m-rank-card">
+          <div class="m-rank-head">
+            <div class="m-rank-title-wrap">
+              ${rankHtml}
+              <div class="m-rank-name-box">
+                <button class="model-name-btn" data-detail="${esc(m.id)}">${esc(m.name)}</button>
+                <div class="model-sub">
+                  <span>${esc(m.vendor)} · ${esc(m.region)}</span>
+                  ${m.license_type === "开源权重" ? `<span class="tag-open">开源</span>` : ""}
                 </div>
               </div>
-              <div class="m-rank-score-box">
-                <div class="m-rank-score-val">${isNum(m.weighted) ? m.weighted.toFixed(1) : "—"}</div>
-                <div class="m-rank-score-lbl">${esc(scoreShortLbl)}</div>
-              </div>
             </div>
-            <div class="m-rank-metrics">
-              <div class="m-metric-item">
-                <div class="m-metric-label">输入 / 输出（每10万字）</div>
-                <div class="m-metric-val">${esc(priceTxt)}</div>
-              </div>
-              <div class="m-metric-item">
-                <div class="m-metric-label">盲测覆盖项（不含价格）</div>
-                <div class="m-metric-val">${esc(blindTxt)}</div>
-              </div>
+            <div class="m-rank-score-box">
+              <div class="m-rank-score-val">${isNum(m.weighted) ? m.weighted.toFixed(1) : "—"}</div>
+              <div class="m-rank-score-lbl">${rank !== null ? esc(scoreShortLbl) : `${esc(scoreShortLbl)}参考`}</div>
             </div>
-            <div class="m-rank-foot">
-              <span class="m-rank-elo">${esc(eloShort)}</span>
-              <div class="m-rank-actions">
-                <button class="btn btn-xs" data-detail="${esc(m.id)}">详情</button>
-                <button class="btn btn-xs ${inDock ? "btn-compare-added" : ""}" data-toggle-dock="${esc(m.id)}">${inDock ? "已选" : "对比"}</button>
-              </div>
+          </div>
+          <div class="m-rank-metrics">
+            <div class="m-metric-item">
+              <div class="m-metric-label">输入 / 输出（每10万字）</div>
+              <div class="m-metric-val">${esc(priceTxt)}</div>
             </div>
-          </article>`;
-        })
-        .join("");
+            <div class="m-metric-item">
+              <div class="m-metric-label">盲测覆盖项（不含价格）</div>
+              <div class="m-metric-val">${esc(blindTxt)}</div>
+            </div>
+          </div>
+          <div class="m-rank-foot">
+            <span class="m-rank-elo">${esc(eloShort)}</span>
+            <div class="m-rank-actions">
+              <button class="btn btn-xs" data-detail="${esc(m.id)}">详情</button>
+              <button class="btn btn-xs ${inDock ? "btn-compare-added" : ""}" data-toggle-dock="${esc(m.id)}">${inDock ? "已选" : "对比"}</button>
+            </div>
+          </div>
+        </article>`;
+      };
+
+      const mobileParts = rankedRows.map((m, idx) => renderMobileCard(m, idx + 1));
+      if (insufficientRows.length) {
+        mobileParts.push(
+          `<div class="m-insufficient-divider"><strong>数据不足 · 暂不计入正式名次（${insufficientRows.length} 款）</strong><div class="muted-sm">官方盲测覆盖少于 ${MIN_BLIND_FOR_RANK}/9，暂不参与排名，不代表模型能力较弱。</div></div>`
+        );
+        insufficientRows.forEach((m) => mobileParts.push(renderMobileCard(m, null)));
+      }
+      mobileCards.innerHTML = mobileParts.join("");
 
       mobileCards.querySelectorAll("[data-detail]").forEach((el) => {
         el.addEventListener("click", () => openModelDrawer(el.dataset.detail));
@@ -1041,6 +1070,7 @@
         <span>${esc(m.vendor)} · ${esc(m.region)} · ${esc(m.license_name)}</span>
         ${isNum(weighted) ? `<span class="badge badge-primary">${esc(getActiveScoreLabel())} ${weighted.toFixed(1)}</span>` : ""}
         <span class="badge ${m.verified_count === 9 ? "badge-live" : "badge-warn"}">${m.verified_count}/9 项官方盲测 · ${9 - m.verified_count} 项补充测试</span>
+        ${isInsufficientData(m) ? `<span class="badge badge-warn">数据不足（暂不计入正式名次）</span>` : ""}
       </div>`;
 
     const dimsHtml = state.dimensions
@@ -1154,6 +1184,10 @@
       <div class="evidence-box">
         <p style="margin:0 0 6px;"><strong>3. 价格与性价比维度（蓝色「API 定价」标签）与 10 万字换算假设</strong></p>
         <p style="margin:0;">价格维度独立标记为「<strong>API 定价</strong>」（优先采用 OpenRouter 标准非折扣价，未上架国产模型采用火山引擎/百度千帆等官方定价）。页面分别展示<strong>输入 10 万字</strong>和<strong>输出 10 万字</strong>费用，${esc(PRICE_ASSUMPTION_NOTE)}。</p>
+      </div>
+      <div class="evidence-box">
+        <p style="margin:0 0 6px;"><strong>4. 正式排名门槛（盲测覆盖 ≥ ${MIN_BLIND_FOR_RANK}/9 项）</strong></p>
+        <p style="margin:0;">官方盲测覆盖少于 <strong>${MIN_BLIND_FOR_RANK}/9</strong>，暂不参与排名，不代表模型能力较弱。此类模型统一标记为「<strong>数据不足</strong>」并单独排在各分类榜单（含手机端卡片）下方供参考，参考得分沿用完全相同的总分公式与权重，待官方盲测补齐至 ${MIN_BLIND_FOR_RANK}/9 项后自动进入正式榜单。</p>
       </div>
       <section>
         <h3 class="drawer-section-title"><span>已接入的 14 个 LMArena 官方盲测子榜</span></h3>
