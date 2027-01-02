@@ -45,20 +45,14 @@ MEDIA_BOARD_CONFIGS: list[tuple[str, str, str, str, str]] = [
         "LMArena 官方视频编辑盲测榜（Video Edit Arena）",
         "LMArena official Video Edit blind leaderboard",
     ),
-    (
-        "webdev",
-        "代码生图",
-        "Code-to-Image",
-        "LMArena 官方 WebDev 盲测榜（代码生成 SVG / Canvas / 视觉界面）",
-        "LMArena official WebDev blind leaderboard (SVG / Canvas / UI visuals via code)",
-    ),
 ]
 
 DOMESTIC_ORGS = {
-    "bytedance", "alibaba", "kling", "minimax", "tencent", "baidu",
+    "bytedance", "alibaba", "aorizon", "kling", "minimax", "tencent", "baidu",
     "zhipu", "z.ai", "z-ai", "stepfun", "skyreel", "skywork", "shengshu",
     "vidu", "kuaishou", "pixverse", "aisphere", "sensetime", "deepseek",
     "moonshot", "meituan", "hailuo", "jimeng", "dreamina", "wan", "xiaomi",
+    "hidream",
 }
 
 ORG_DISPLAY: dict[str, tuple[str, str]] = {
@@ -69,13 +63,16 @@ ORG_DISPLAY: dict[str, tuple[str, str]] = {
     "xai": ("xAI", "xAI"),
     "minimax": ("MiniMax 海螺", "MiniMax"),
     "alibaba": ("阿里巴巴通义", "Alibaba"),
+    "aorizon": ("阿里巴巴通义", "Alibaba"),
+    "hidream": ("智象未来 HiDream", "HiDream.ai"),
     "openai": ("OpenAI", "OpenAI"),
     "anthropic": ("Anthropic", "Anthropic"),
     "microsoft-ai": ("Microsoft AI", "Microsoft AI"),
     "microsoft": ("Microsoft AI", "Microsoft AI"),
     "skyreel": ("昆仑万维 SkyReels", "SkyReels"),
     "runway": ("Runway", "Runway"),
-    "luma": ("Luma", "Luma"),
+    "luma": ("Luma AI", "Luma AI"),
+    "luma-ai": ("Luma AI", "Luma AI"),
     "pika": ("Pika", "Pika"),
     "vidu": ("生数 Vidu", "Vidu"),
     "shengshu": ("生数科技", "Shengshu"),
@@ -115,6 +112,7 @@ def load_default_media_boards() -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for cfg, zh, en, desc_zh, desc_en in MEDIA_BOARD_CONFIGS:
         entry = raw.get(cfg) if isinstance(raw.get(cfg), dict) else {}
+        items = list(entry.get("items") or [])
         out[cfg] = {
             "id": cfg,
             "name": zh,
@@ -122,8 +120,9 @@ def load_default_media_boards() -> dict[str, dict[str, Any]]:
             "desc": desc_zh,
             "desc_en": desc_en,
             "publish_date": str(entry.get("publish_date") or ""),
-            "count": int(entry.get("count") or len(entry.get("items") or [])),
-            "items": list(entry.get("items") or []),
+            "count": int(entry.get("count") or len(items)),
+            "is_top_capped": bool(entry.get("is_top_capped", len(items) >= 30)),
+            "items": items,
         }
     return out
 
@@ -161,6 +160,7 @@ def parse_media_board_rows(cfg: str, rows: list[dict[str, Any]], limit: int = 30
             "publish_date": dt,
         })
     items.sort(key=lambda m: (m["rank"], -m["elo"]))
+    is_top_capped = len(items) > limit or len(items) >= limit
     trimmed = items[:limit]
     return {
         "id": cfg,
@@ -170,6 +170,7 @@ def parse_media_board_rows(cfg: str, rows: list[dict[str, Any]], limit: int = 30
         "desc_en": desc_en,
         "publish_date": publish_date,
         "count": len(trimmed),
+        "is_top_capped": is_top_capped,
         "items": trimmed,
     }
 

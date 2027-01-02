@@ -179,9 +179,19 @@ class RadarV4Tests(unittest.TestCase):
             self.assertEqual(len(payload["models"]), 43)
             self.assertTrue(payload["public_info"]["public_url"].startswith("https://"))
             mb = payload.get("media_boards") or {}
-            for req_cat in ("text_to_video", "image_to_video", "text_to_image", "image_edit", "video_edit", "webdev"):
+            self.assertNotIn("webdev", mb, "webdev should not be in video/image media_boards")
+            for req_cat in ("text_to_video", "image_to_video", "text_to_image", "image_edit", "video_edit"):
                 self.assertIn(req_cat, mb, f"Missing media board {req_cat}")
-                self.assertTrue(len(mb[req_cat].get("items") or []) > 0, f"Empty media board {req_cat}")
+                items = mb[req_cat].get("items") or []
+                self.assertTrue(len(items) > 0, f"Empty media board {req_cat}")
+                for it in items:
+                    self.assertFalse(it["vendor"].islower(), f"Unmapped lowercase vendor {it['vendor']} in {req_cat}")
+                    if "happyhorse" in it["name"].lower():
+                        self.assertEqual(it["vendor_en"], "Alibaba")
+                        self.assertEqual(it["region"], "国内")
+                    if "hidream" in it["name"].lower():
+                        self.assertEqual(it["vendor_en"], "HiDream.ai")
+                        self.assertEqual(it["region"], "国内")
 
         index_html = (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="./styles.css', index_html)

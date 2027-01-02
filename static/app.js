@@ -1605,7 +1605,7 @@
     const emptyEl = $("#mediaEmpty");
     if (!sec || !pillsEl || !tbody) return;
 
-    const order = ["text_to_video", "image_to_video", "text_to_image", "image_edit", "video_edit", "webdev"];
+    const order = ["text_to_video", "image_to_video", "text_to_image", "image_edit", "video_edit"];
     const boards = state.mediaBoards || {};
     const availIds = order.filter((id) => boards[id]);
     if (!availIds.length) {
@@ -1652,11 +1652,17 @@
     }
 
     if (metaEl) {
-      metaEl.textContent = t("media.metaLine", {
-        desc: descTxt,
-        date: cur.publish_date || state.dataTimestamps.score_date || "—",
-        count: items.length,
-      });
+      const totalItems = (cur.items || []).length;
+      const isTopCapped = Boolean(cur.is_top_capped || totalItems >= 30);
+      const isFiltered = items.length !== totalItems;
+      const dateStr = cur.publish_date || state.dataTimestamps.score_date || "—";
+      if (isTopCapped && isFiltered) {
+        metaEl.textContent = t("media.metaLineFiltered", { desc: descTxt, date: dateStr, shown: items.length, total: totalItems });
+      } else if (isTopCapped) {
+        metaEl.textContent = t("media.metaLineTop", { desc: descTxt, date: dateStr, count: totalItems });
+      } else {
+        metaEl.textContent = t("media.metaLine", { desc: descTxt, date: dateStr, count: items.length });
+      }
     }
 
     if (!items.length) {

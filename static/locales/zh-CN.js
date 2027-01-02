@@ -181,13 +181,15 @@ window.RADAR_LOCALES["zh-CN"] = {
   "ranking.activeScoreLabel": "当前得分（{preset}）",
 
   "media.presetBtn": "视频与图像",
-  "media.presetTip": "LMArena 官方文生视频、图生视频、文生图、图像编辑、视频编辑与代码生图盲测榜",
+  "media.presetTip": "LMArena 官方文生视频、图生视频、文生图、图像编辑与视频编辑盲测榜",
   "media.colModel": "模型与厂商",
   "media.colElo": "LMArena 盲测 Elo",
   "media.colVotes": "投票数与数据日期",
   "media.colVerify": "协议与核验",
   "media.verifyLink": "HF 原始数据 ↗",
   "media.metaLine": "{desc} · 评分日期 {date} · 共 {count} 款",
+  "media.metaLineTop": "{desc} · 评分日期 {date} · 前 {count} 名",
+  "media.metaLineFiltered": "{desc} · 评分日期 {date} · 筛选出 {shown} / 前 {total} 名",
   "media.empty": "当前筛选条件下暂无匹配的视频/图像模型。",
   "media.proprietary": "闭源商业",
 

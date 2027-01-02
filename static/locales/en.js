@@ -181,13 +181,15 @@ window.RADAR_LOCALES["en"] = {
   "ranking.activeScoreLabel": "Score ({preset})",
 
   "media.presetBtn": "Video & Image",
-  "media.presetTip": "Official LMArena Text-to-Video, Image-to-Video, Text-to-Image, Image Edit, Video Edit & Code-to-Image blind leaderboards",
+  "media.presetTip": "Official LMArena Text-to-Video, Image-to-Video, Text-to-Image, Image Edit & Video Edit blind leaderboards",
   "media.colModel": "Model & Vendor",
   "media.colElo": "LMArena Blind Elo",
   "media.colVotes": "Votes & Date",
   "media.colVerify": "License & Verify",
   "media.verifyLink": "HF Raw Data ↗",
   "media.metaLine": "{desc} · Score date {date} · {count} models",
+  "media.metaLineTop": "{desc} · Score date {date} · Top {count}",
+  "media.metaLineFiltered": "{desc} · Score date {date} · {shown} of Top {total}",
   "media.empty": "No video or image models match the current filters.",
   "media.proprietary": "Proprietary",
 
