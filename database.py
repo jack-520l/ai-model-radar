@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from seed_data import INITIAL_MODELS, INITIAL_NEWS, INITIAL_SOURCES
+from seed_data_en import enrich_model_i18n, enrich_news_i18n
 
 SCHEMA_VERSION = "v5_full_43_models"
 FEATURE_KEYS = (
@@ -326,7 +327,7 @@ class RadarDB:
     def get_all_models(self) -> list[dict[str, Any]]:
         with self._lock, self._connect() as conn:
             rows = conn.execute("SELECT * FROM models ORDER BY COALESCE(arena_elo, 0) DESC, name ASC").fetchall()
-            return [self._row_to_model(r) for r in rows]
+            return [enrich_model_i18n(self._row_to_model(r)) for r in rows]
 
     def update_model_pricing(
         self,
@@ -605,17 +606,19 @@ class RadarDB:
         with self._lock, self._connect() as conn:
             rows = conn.execute(sql, tuple(params)).fetchall()
             return [
-                {
-                    "id": r["id"],
-                    "title": r["title"],
-                    "summary": r["summary"],
-                    "url": r["url"],
-                    "source_name": r["source_name"],
-                    "category": r["category"],
-                    "tags": json.loads(r["tags_json"]),
-                    "published_at": r["published_at"],
-                    "collected_at": r["collected_at"],
-                }
+                enrich_news_i18n(
+                    {
+                        "id": r["id"],
+                        "title": r["title"],
+                        "summary": r["summary"],
+                        "url": r["url"],
+                        "source_name": r["source_name"],
+                        "category": r["category"],
+                        "tags": json.loads(r["tags_json"]),
+                        "published_at": r["published_at"],
+                        "collected_at": r["collected_at"],
+                    }
+                )
                 for r in rows
             ]
 

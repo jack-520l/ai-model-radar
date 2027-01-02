@@ -326,6 +326,95 @@ class RadarV4Tests(unittest.TestCase):
             self.assertIsNotNone(found_prev)
             self.assertEqual(found_prev["score_date"], "2026-08-15")
 
+    def test_i18n_locale_parity_and_english_purity(self) -> None:
+        import json
+        import re
+
+        from seed_data import PRESETS
+        from seed_data_en import (
+            SITE_ANNOUNCEMENT_EN,
+            enrich_boards_meta_i18n,
+            enrich_dimensions_i18n,
+            enrich_features_i18n,
+            enrich_presets_i18n,
+            enrich_source_i18n,
+        )
+
+        cjk_re = re.compile(r"[\u4e00-\u9fff]")
+        var_re = re.compile(r"\{[a-zA-Z0-9_]+\}")
+
+        def load_locale_js(path: Path) -> dict[str, str]:
+            raw = path.read_text(encoding="utf-8")
+            m = re.search(r"=\s*(\{.*\})\s*;?\s*$", raw, re.S)
+            self.assertIsNotNone(m, f"Cannot parse locale JS object in {path.name}")
+            # Remove trailing comma before closing brace if present
+            obj_txt = re.sub(r",\s*\}", "\n}", m.group(1))
+            return json.loads(obj_txt)
+
+        zh_dict = load_locale_js(BASE_DIR / "static" / "locales" / "zh-CN.js")
+        en_dict = load_locale_js(BASE_DIR / "static" / "locales" / "en.js")
+
+        # 1) Both locale files must have identical key sets and matching {placeholder} variables
+        self.assertEqual(set(zh_dict.keys()), set(en_dict.keys()), "zh-CN.js and en.js keys must match exactly")
+        for k, en_val in en_dict.items():
+            self.assertFalse(cjk_re.search(en_val), f"en.js key '{k}' contains Chinese characters: {en_val}")
+            self.assertEqual(
+                set(var_re.findall(zh_dict[k])),
+                set(var_re.findall(en_val)),
+                f"Placeholder mismatch for i18n key '{k}'",
+            )
+
+        # 2) index.html loads both locale scripts before i18n.js
+        index_html = (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("./locales/zh-CN.js", index_html)
+        self.assertIn("./locales/en.js", index_html)
+        self.assertLess(index_html.index("./locales/en.js"), index_html.index("./i18n.js"))
+
+        # 3) Python-side bilingual metadata for all 43 models, dimensions, features, presets, boards, sources, and site notice
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            payload = export_static_snapshot(
+                db_path=tmp_dir / "i18n_test.db",
+                output_path=tmp_dir / "bootstrap.json",
+                history_dir=tmp_dir / "history",
+                skip_collect=True,
+                cloud_interval_minutes=30,
+            )
+            self.assertEqual(len(payload["models"]), 43)
+            for m in payload["models"]:
+                for field in ("name_en", "vendor_en", "region_en", "license_type_en", "license_name_en", "tagline_en", "best_for_en", "price_source_en"):
+                    val = m.get(field, "")
+                    self.assertTrue(val, f"Model {m['id']} missing {field}")
+                    self.assertFalse(cjk_re.search(val), f"Model {m['id']} {field} contains Chinese: {val}")
+                for list_field in ("pros_en", "cons_en"):
+                    items = m.get(list_field) or []
+                    self.assertTrue(len(items) > 0, f"Model {m['id']} missing {list_field}")
+                    for item in items:
+                        self.assertFalse(cjk_re.search(item), f"Model {m['id']} {list_field} contains Chinese: {item}")
+                ev = m.get("evidence") or {}
+                for ek, eval_obj in ev.items():
+                    if isinstance(eval_obj, dict):
+                        for sf in ("board_en", "detail_en"):
+                            sv = eval_obj.get(sf, "")
+                            self.assertFalse(cjk_re.search(sv), f"Model {m['id']} evidence.{ek}.{sf} contains Chinese: {sv}")
+            for n in payload.get("news", []):
+                self.assertIn(n.get("article_lang"), ("zh", "en", "bilingual"))
+
+        for d in enrich_dimensions_i18n(DIMENSIONS):
+            for f in ("name_en", "short_en", "board_hint_en"):
+                self.assertFalse(cjk_re.search(d[f]), f"Dimension {d['key']} {f} contains Chinese")
+        for ft in enrich_features_i18n(FEATURES):
+            self.assertFalse(cjk_re.search(ft["name_en"]), f"Feature {ft['key']} name_en contains Chinese")
+        for pr in enrich_presets_i18n(PRESETS):
+            self.assertFalse(cjk_re.search(pr["name_en"]), f"Preset {pr['id']} name_en contains Chinese")
+            self.assertFalse(cjk_re.search(pr["desc_en"]), f"Preset {pr['id']} desc_en contains Chinese")
+        for b in enrich_boards_meta_i18n(LMARENA_BOARDS_META):
+            self.assertFalse(cjk_re.search(b["name_en"]), f"Board {b['id']} name_en contains Chinese")
+        self.assertFalse(cjk_re.search(SITE_ANNOUNCEMENT_EN["title_en"]))
+        self.assertFalse(cjk_re.search(SITE_ANNOUNCEMENT_EN["summary_en"]))
+        src_en = enrich_source_i18n({"id": "lmarena-hf", "name": "LMArena 14子榜"})
+        self.assertFalse(cjk_re.search(src_en["name_en"]))
+
 
 if __name__ == "__main__":
     unittest.main()

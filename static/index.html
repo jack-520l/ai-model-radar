@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="AI大模型雷达：43款主流大模型实时盲测榜单与横向对比，支持自定义权重、国内对标与3步帮我选。" />
   <title data-i18n="app.title">AI大模型雷达 · AI大模型榜单与对比</title>
-  <link rel="stylesheet" href="./styles.css?v=20270102o" />
+  <link rel="stylesheet" href="./styles.css?v=20270102p" />
 </head>
 <body>
   <!-- 极简顶部导航：主导航仅保留 榜单 / 对比 / 动向 -->
@@ -26,15 +27,20 @@
         <div class="topbar-actions">
           <span class="sync-status" id="syncPill" title="后台定时自动同步状态">
             <span class="status-dot" id="syncDot"></span>
-            <span id="syncText">正在同步...</span>
+            <span id="syncText" data-i18n="nav.syncingEllipsis">正在同步...</span>
           </span>
-          <button class="btn btn-ghost btn-sm" id="btnMobileAccess" title="查看免费公开网址与手机多端访问方式">🌐 分享网址</button>
+          <button class="btn btn-ghost btn-sm" id="btnMobileAccess" data-i18n="nav.share" title="查看免费公开网址与手机多端访问方式">🌐 分享网址</button>
           <button class="btn btn-ghost btn-sm" id="btnCollectNow" data-i18n="nav.sync">同步</button>
-          <button class="btn btn-icon" id="btnThemeToggle" title="切换浅色 / 深色模式" aria-label="切换主题">🌙</button>
+          <div class="lang-switch" id="langSwitch" role="group" data-i18n-aria="nav.langAria" aria-label="切换语言">
+            <button type="button" class="lang-opt active" data-lang-opt="zh-CN">中文</button>
+            <span class="lang-sep" aria-hidden="true">/</span>
+            <button type="button" class="lang-opt" data-lang-opt="en">EN</button>
+          </div>
+          <button class="btn btn-icon" id="btnThemeToggle" data-i18n-aria="nav.themeAria" title="切换浅色 / 深色模式" aria-label="切换主题">🌙</button>
         </div>
       </div>
 
-      <nav class="nav-tabs" aria-label="主功能导航">
+      <nav class="nav-tabs" data-i18n-aria="aria.nav" aria-label="主功能导航">
         <button class="nav-tab active" data-tab="ranking" data-i18n="nav.ranking">榜单</button>
         <button class="nav-tab" data-tab="compare" data-i18n="nav.compare">对比</button>
         <button class="nav-tab" data-tab="news" data-i18n="nav.news">动向</button>
@@ -64,16 +70,16 @@
           <span data-i18n="guide.bannerMsg">榜单数据来源、综合得分权重、数据不足标注及价格换算规则已整理上线。</span>
           <a href="#guide" class="text-link" id="btnBannerOpenGuide" data-i18n="guide.bannerLink">查看排名说明 →</a>
         </div>
-        <button type="button" class="guide-banner-close" id="btnCloseGuideBanner" aria-label="关闭公告">✕</button>
+        <button type="button" class="guide-banner-close" id="btnCloseGuideBanner" data-i18n-aria="aria.closeBanner" aria-label="关闭公告">✕</button>
       </div>
 
       <!-- 首屏三张动态结论卡：综合第一 / 性价比最高 / 国内第一 -->
-      <div class="hero-cards-grid" id="heroSummaryCards" aria-label="正式榜三大首选结论"></div>
+      <div class="hero-cards-grid" id="heroSummaryCards" data-i18n-aria="aria.heroCards" aria-label="正式榜三大首选结论"></div>
 
       <!-- 榜单子标签切换：全部模型 / 旗舰对比 / 国内对标 + 帮我选入口 -->
       <div class="subtab-bar">
         <div class="subtab-bar-left">
-          <div class="segmented subtab-segmented" id="rankingSubtabs" role="tablist" aria-label="榜单视图切换">
+          <div class="segmented subtab-segmented" id="rankingSubtabs" role="tablist" data-i18n-aria="aria.subtabs" aria-label="榜单视图切换">
             <button type="button" class="seg-btn active" data-subtab="all" data-i18n="subtab.all">全部模型</button>
             <button type="button" class="seg-btn" data-subtab="flagship" data-i18n="subtab.flagship">旗舰对比</button>
             <button type="button" class="seg-btn" data-subtab="domestic-bench" data-i18n="subtab.domesticBench">国内对标</button>
@@ -89,7 +95,7 @@
       </div>
 
       <!-- 帮我选交互推荐面板（点击“帮我选”展开） -->
-      <section class="card picker-panel hidden" id="pickerPanel" aria-label="帮我选模型">
+      <section class="card picker-panel hidden" id="pickerPanel" data-i18n-aria="aria.picker" aria-label="帮我选模型">
         <div class="picker-head">
           <div>
             <h2 class="card-title" data-i18n="picker.title">3 步帮我选模型</h2>
@@ -102,12 +108,12 @@
           <div class="picker-q-row">
             <span class="picker-q-label" data-i18n="picker.qUse">1. 主要用途</span>
             <div class="pill-group" id="pickerUsePills">
-              <button type="button" class="pill active" data-use="overall">日常综合</button>
-              <button type="button" class="pill" data-use="coding">写代码</button>
-              <button type="button" class="pill" data-use="writing">中文写作</button>
-              <button type="button" class="pill" data-use="vision">图片与文档</button>
-              <button type="button" class="pill" data-use="reasoning">数理推理</button>
-              <button type="button" class="pill" data-use="agent">Agent</button>
+              <button type="button" class="pill active" data-use="overall" data-i18n="picker.useOverall">日常综合</button>
+              <button type="button" class="pill" data-use="coding" data-i18n="picker.useCoding">写代码</button>
+              <button type="button" class="pill" data-use="writing" data-i18n="picker.useWriting">中文写作</button>
+              <button type="button" class="pill" data-use="vision" data-i18n="picker.useVision">图片与文档</button>
+              <button type="button" class="pill" data-use="reasoning" data-i18n="picker.useReasoning">数理推理</button>
+              <button type="button" class="pill" data-use="agent" data-i18n="picker.useAgent">Agent</button>
             </div>
           </div>
 
@@ -183,7 +189,7 @@
             </div>
             <div class="toolbar-right">
               <input type="search" class="search-input" id="modelSearchInput" data-i18n-placeholder="ranking.searchPlaceholder" placeholder="搜索模型或厂商..." />
-              <select class="select-input" id="modelSortSelect" aria-label="排序方式">
+              <select class="select-input" id="modelSortSelect" data-i18n-aria="ranking.sortAria" aria-label="排序方式">
                 <option value="weighted" data-i18n="ranking.sortWeighted">按综合加权分</option>
                 <option value="elo" data-i18n="ranking.sortElo">按 LMArena 盲测分</option>
                 <option value="coding" data-i18n="ranking.sortCoding">按编程与前端分</option>
@@ -203,15 +209,15 @@
                   <th data-i18n="ranking.colModel">模型</th>
                   <th style="width: 165px;">
                     <span data-i18n="ranking.colScore">综合得分</span>
-                    <span class="info-icon" title="优先采用 LMArena 官方盲测，缺项采用权威公开评测集并明确标注">ⓘ</span>
+                    <span class="info-icon" data-i18n-title="ranking.colScoreTip" title="优先采用 LMArena 官方盲测，缺项采用权威公开评测集并明确标注">ⓘ</span>
                   </th>
                   <th style="width: 220px;">
                     <span data-i18n="ranking.colSource">盲测与评测来源</span>
-                    <span class="info-icon" title="盲测覆盖少于 5/9 项的模型标注「数据不足，仅供参考」，可通过上方开关隐藏">ⓘ</span>
+                    <span class="info-icon" data-i18n-title="ranking.colSourceTip" title="盲测覆盖少于 5/9 项的模型标注「数据不足，仅供参考」，可通过上方开关隐藏">ⓘ</span>
                   </th>
                   <th style="width: 235px;">
                     <span data-i18n="ranking.colCost">上下文与成本（每10万字）</span>
-                    <span class="info-icon" title="按 1 汉字 ≈ 1 Token（0.1M Token）、1 USD = 7.2 CNY 估算（实际因分词和汇率而异）">ⓘ</span>
+                    <span class="info-icon" data-i18n-title="ranking.colCostTip" title="按 1 汉字 ≈ 1 Token（0.1M Token）、1 USD = 7.2 CNY 估算（实际因分词和汇率而异）">ⓘ</span>
                   </th>
                   <th style="width: 136px; text-align: right;" data-i18n="ranking.colAction">操作</th>
                 </tr>
@@ -237,13 +243,13 @@
             <table class="rank-table">
               <thead>
                 <tr>
-                  <th style="width: 72px;">排名</th>
-                  <th style="width: 120px;">厂商</th>
-                  <th>正式代表旗舰</th>
-                  <th style="width: 130px;">综合得分</th>
-                  <th style="width: 115px;">盲测覆盖</th>
-                  <th style="width: 195px;">输入 / 输出（每10万字）</th>
-                  <th style="width: 220px;">更新型号备注</th>
+                  <th style="width: 72px;" data-i18n="ranking.colRank">排名</th>
+                  <th style="width: 120px;" data-i18n="flagship.colVendor">厂商</th>
+                  <th data-i18n="flagship.colModel">正式代表旗舰</th>
+                  <th style="width: 130px;" data-i18n="ranking.colScore">综合得分</th>
+                  <th style="width: 115px;" data-i18n="flagship.colBlind">盲测覆盖</th>
+                  <th style="width: 195px;" data-i18n="flagship.colPrice">输入 / 输出（每10万字）</th>
+                  <th style="width: 220px;" data-i18n="flagship.colNewer">更新型号备注</th>
                 </tr>
               </thead>
               <tbody id="flagshipTableBody"></tbody>
@@ -375,16 +381,16 @@
             </div>
           </div>
           <div class="interval-options" id="intervalOptions">
-            <button class="interval-btn" data-minutes="5">每 5 分钟</button>
-            <button class="interval-btn" data-minutes="15">每 15 分钟（推荐）</button>
-            <button class="interval-btn" data-minutes="30">每 30 分钟</button>
-            <button class="interval-btn" data-minutes="60">每 60 分钟</button>
+            <button class="interval-btn" data-minutes="5" data-i18n="sources.interval5">每 5 分钟</button>
+            <button class="interval-btn" data-minutes="15" data-i18n="sources.interval15">每 15 分钟（推荐）</button>
+            <button class="interval-btn" data-minutes="30" data-i18n="sources.interval30">每 30 分钟</button>
+            <button class="interval-btn" data-minutes="60" data-i18n="sources.interval60">每 60 分钟</button>
           </div>
           <div class="sync-summary-box">
-            <div><strong>评分数据日期：</strong><span id="detailScoreDate">加载中...</span></div>
-            <div><strong>资讯、价格更新时间：</strong><span id="detailLastSync">尚未同步</span></div>
-            <div><strong>下次同步：</strong><span id="detailNextSync">等待调度</span></div>
-            <div><strong>同步摘要：</strong><span id="detailLastSummary">等待首次采集</span></div>
+            <div><strong data-i18n="sources.labelScoreDate">评分数据日期：</strong><span id="detailScoreDate">加载中...</span></div>
+            <div><strong data-i18n="sources.labelLiveUpdated">资讯、价格更新时间：</strong><span id="detailLastSync">尚未同步</span></div>
+            <div><strong data-i18n="sources.labelNextSync">下次同步：</strong><span id="detailNextSync">等待调度</span></div>
+            <div><strong data-i18n="sources.labelLastSummary">同步摘要：</strong><span id="detailLastSummary">等待首次采集</span></div>
           </div>
         </div>
 
@@ -397,19 +403,19 @@
           </div>
           <form id="addSourceForm" class="source-form">
             <div class="form-row">
-              <label for="srcNameInput">订阅源名称</label>
-              <input id="srcNameInput" type="text" class="text-input" placeholder="例如：某 AI 实验室博客" required maxlength="48" />
+              <label for="srcNameInput" data-i18n="sources.formName">订阅源名称</label>
+              <input id="srcNameInput" type="text" class="text-input" data-i18n-placeholder="sources.formNamePh" placeholder="例如：某 AI 实验室博客" required maxlength="48" />
             </div>
             <div class="form-row">
-              <label for="srcUrlInput">RSS / Atom 地址</label>
-              <input id="srcUrlInput" type="url" class="text-input" placeholder="https://example.com/feed.xml" required />
+              <label for="srcUrlInput" data-i18n="sources.formUrl">RSS / Atom 地址</label>
+              <input id="srcUrlInput" type="url" class="text-input" data-i18n-placeholder="sources.formUrlPh" placeholder="https://example.com/feed.xml" required />
             </div>
             <div class="form-row-inline">
               <div class="form-row flex-1">
-                <label for="srcCatSelect">默认分类</label>
+                <label for="srcCatSelect" data-i18n="sources.formCat">默认分类</label>
                 <select id="srcCatSelect" class="select-input full-w"></select>
               </div>
-              <button type="submit" class="btn btn-primary form-submit-btn">添加并测试</button>
+              <button type="submit" class="btn btn-primary form-submit-btn" data-i18n="sources.formSubmit">添加并测试</button>
             </div>
             <div class="form-feedback" id="addSourceFeedback"></div>
           </form>
@@ -428,13 +434,13 @@
           <table class="sources-table">
             <thead>
               <tr>
-                <th>数据源名称</th>
-                <th style="width: 110px;">类型</th>
-                <th style="width: 96px;">状态</th>
-                <th>最近同步结果</th>
-                <th style="width: 85px;">耗时</th>
-                <th style="width: 90px;">累计新增</th>
-                <th style="width: 78px;">启用</th>
+                <th data-i18n="sources.colName">数据源名称</th>
+                <th style="width: 110px;" data-i18n="sources.colType">类型</th>
+                <th style="width: 96px;" data-i18n="sources.colStatus">状态</th>
+                <th data-i18n="sources.colResult">最近同步结果</th>
+                <th style="width: 85px;" data-i18n="sources.colDuration">耗时</th>
+                <th style="width: 90px;" data-i18n="sources.colTotal">累计新增</th>
+                <th style="width: 78px;" data-i18n="sources.colEnabled">启用</th>
               </tr>
             </thead>
             <tbody id="sourcesTableBody"></tbody>
@@ -460,33 +466,33 @@
         <h2 class="guide-page-title" data-i18n="guide.title">AI 大模型雷达排名说明</h2>
         <div class="guide-sections">
           <section class="guide-section">
-            <h3>数据来源</h3>
-            <p>优先采用 Arena 盲测数据；缺项用公开评测基准补充，并逐项标注。价格优先取 OpenRouter 标准价，缺项用厂商官网定价。本站汇总公开数据，不自行测试。</p>
+            <h3 data-i18n="guide.sec1Title">数据来源</h3>
+            <p data-i18n="guide.sec1Body">优先采用 Arena 盲测数据；缺项用公开评测基准补充，并逐项标注。价格优先取 OpenRouter 标准价，缺项用厂商官网定价。本站汇总公开数据，不自行测试。</p>
           </section>
           <section class="guide-section">
-            <h3>综合得分</h3>
-            <p>推理 25%、编程 25%、Agent 15%、多模态 15%、中文与写作 10%、性价比 10%。切换分类或自定义权重后，名次会变化。</p>
+            <h3 data-i18n="guide.sec2Title">综合得分</h3>
+            <p data-i18n="guide.sec2Body">推理 25%、编程 25%、Agent 15%、多模态 15%、中文与写作 10%、性价比 10%。切换分类或自定义权重后，名次会变化。</p>
           </section>
           <section class="guide-section">
-            <h3>数据不足</h3>
-            <p>9 项能力中盲测少于 5 项的模型，标注“数据不足，仅供参考”。它们参与排名，可用“只看盲测达标模型”开关隐藏。补充评测与盲测分数不完全可比。例外：首屏“综合第一”“国内第一”和各家旗舰榜只取盲测≥5/9的模型；国内对标按页面标注的范围匹配，DeepSeek-V4.1-Flash 单列参考。</p>
+            <h3 data-i18n="guide.sec3Title">数据不足</h3>
+            <p data-i18n="guide.sec3Body">9 项能力中盲测少于 5 项的模型，标注“数据不足，仅供参考”。它们参与排名，可用“只看盲测达标模型”开关隐藏。补充评测与盲测分数不完全可比。例外：首屏“综合第一”“国内第一”和各家旗舰榜只取盲测≥5/9的模型；国内对标按页面标注的范围匹配，DeepSeek-V4.1-Flash 单列参考。</p>
           </section>
           <section class="guide-section">
-            <h3>不支持图片的模型</h3>
-            <p>多模态一项按基线 50 分计，不是实测成绩。</p>
+            <h3 data-i18n="guide.sec4Title">不支持图片的模型</h3>
+            <p data-i18n="guide.sec4Body">多模态一项按基线 50 分计，不是实测成绩。</p>
           </section>
           <section class="guide-section">
-            <h3>价格估算</h3>
-            <p>按 1 汉字 ≈ 1 Token、1 美元 = 7.2 元换算，实际费用因模型和汇率而异。</p>
+            <h3 data-i18n="guide.sec5Title">价格估算</h3>
+            <p data-i18n="guide.sec5Body">按 1 汉字 ≈ 1 Token、1 美元 = 7.2 元换算，实际费用因模型和汇率而异。</p>
           </section>
           <section class="guide-section">
-            <h3>更新时间</h3>
-            <p>资讯和价格约每 30 分钟同步；评分数据日期以页面标注为准。</p>
+            <h3 data-i18n="guide.sec6Title">更新时间</h3>
+            <p data-i18n="guide.sec6Body">资讯和价格约每 30 分钟同步；评分数据日期以页面标注为准。</p>
           </section>
         </div>
         <div class="guide-footnote">
-          排名仅供参考，不代表实际使用体验。发现错误欢迎到
-          <a href="https://github.com/jack-520l/ai-model-radar/issues" target="_blank" rel="noopener noreferrer" class="text-link">GitHub 提 Issue ↗</a>。
+          <span data-i18n="guide.footnotePrefix">排名仅供参考，不代表实际使用体验。发现错误欢迎到</span>
+          <a href="https://github.com/jack-520l/ai-model-radar/issues" target="_blank" rel="noopener noreferrer" class="text-link" data-i18n="guide.footnoteLink">GitHub 提 Issue ↗</a>
         </div>
       </article>
     </section>
@@ -496,35 +502,35 @@
   <div class="compare-dock hidden" id="compareDock" role="region" aria-label="已选对比模型">
     <div class="dock-inner">
       <div class="dock-left">
-        <span class="dock-title">已选对比 (<span id="dockCount">0</span>/4)</span>
+        <span class="dock-title"><span data-i18n="compare.dockSelected">已选对比</span> (<span id="dockCount">0</span>/4)</span>
         <div class="dock-chips" id="dockChips"></div>
       </div>
       <div class="dock-actions">
-        <button class="btn btn-ghost btn-sm" id="btnClearCompare">清空</button>
-        <button class="btn btn-primary btn-sm" id="btnGoCompare">开始对比 →</button>
+        <button class="btn btn-ghost btn-sm" id="btnClearCompare" data-i18n="compare.dockClear">清空</button>
+        <button class="btn btn-primary btn-sm" id="btnGoCompare" data-i18n="compare.dockStart">开始对比 →</button>
       </div>
     </div>
   </div>
 
   <!-- 模型能力与真实证据抽屉 -->
   <div class="drawer-backdrop hidden" id="drawerBackdrop"></div>
-  <aside class="drawer hidden" id="modelDrawer" aria-modal="true" role="dialog" aria-label="模型能力详情">
+  <aside class="drawer hidden" id="modelDrawer" aria-modal="true" role="dialog" data-i18n-aria="drawer.aria" aria-label="模型能力详情">
     <div class="drawer-header">
       <div id="drawerHeaderContent"></div>
-      <button class="btn btn-icon" id="btnCloseDrawer" aria-label="关闭详情">✕</button>
+      <button class="btn btn-icon" id="btnCloseDrawer" data-i18n-aria="drawer.closeAria" aria-label="关闭详情">✕</button>
     </div>
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
   <!-- 计分与测试源说明弹窗 -->
   <div class="modal-backdrop hidden" id="methodologyBackdrop"></div>
-  <div class="modal hidden" id="methodologyModal" role="dialog" aria-modal="true" aria-label="计分与测试源说明">
+  <div class="modal hidden" id="methodologyModal" role="dialog" aria-modal="true" data-i18n-aria="modal.methodTitle" aria-label="计分与测试源说明">
     <div class="drawer-header">
       <div>
-        <h2 class="drawer-title">计分与对标规则说明</h2>
-        <p class="card-desc-xs">官方盲测优先 · 公开评测集补充 · 五维能力对标</p>
+        <h2 class="drawer-title" data-i18n="modal.methodTitle">计分与对标规则说明</h2>
+        <p class="card-desc-xs" data-i18n="modal.methodSub">官方盲测优先 · 公开评测集补充 · 五维能力对标</p>
       </div>
-      <button class="btn btn-icon" id="btnCloseMethodology" aria-label="关闭说明">✕</button>
+      <button class="btn btn-icon" id="btnCloseMethodology" data-i18n-aria="modal.closeAria" aria-label="关闭说明">✕</button>
     </div>
     <div class="drawer-body" id="methodologyBody"></div>
   </div>
@@ -534,10 +540,10 @@
   <div class="modal hidden" id="mobileAccessModal" role="dialog" aria-modal="true" aria-label="公开网址与多端访问">
     <div class="drawer-header">
       <div>
-        <h2 class="drawer-title" id="mobileModalTitle">🌐 免费公开网站与手机访问</h2>
-        <p class="card-desc-xs" id="mobileModalSubtitle">支持任何手机浏览器、微信与电脑随时打开</p>
+        <h2 class="drawer-title" id="mobileModalTitle" data-i18n="modal.sharePublicTitle">🌐 免费公开网站与手机访问</h2>
+        <p class="card-desc-xs" id="mobileModalSubtitle" data-i18n="modal.sharePublicSub">支持任何手机浏览器、微信与电脑随时打开</p>
       </div>
-      <button class="btn btn-icon" id="btnCloseMobileAccess" aria-label="关闭弹窗">✕</button>
+      <button class="btn btn-icon" id="btnCloseMobileAccess" data-i18n-aria="modal.closeAria" aria-label="关闭弹窗">✕</button>
     </div>
     <div class="drawer-body" id="mobileAccessBody"></div>
   </div>
@@ -546,7 +552,7 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <span id="footerModeText">AI大模型雷达 · 免费公网公开版</span>
+      <span id="footerModeText" data-i18n="footer.modePublic">AI大模型雷达 · 免费公网公开版</span>
       <div class="footer-links">
         <a href="#guide" class="text-link" id="btnFooterGuide" data-i18n="footer.guideLink">排名说明</a>
         <span class="footer-sep">·</span>
@@ -557,7 +563,9 @@
     </div>
   </footer>
 
-  <script src="./i18n.js?v=20270102o"></script>
-  <script src="./app.js?v=20270102o"></script>
+  <script src="./locales/zh-CN.js?v=20270102p"></script>
+  <script src="./locales/en.js?v=20270102p"></script>
+  <script src="./i18n.js?v=20270102p"></script>
+  <script src="./app.js?v=20270102p"></script>
 </body>
 </html>

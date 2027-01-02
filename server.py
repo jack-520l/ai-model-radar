@@ -27,6 +27,13 @@ from seed_data import (
     PRESETS,
     VENDOR_TAGS,
 )
+from seed_data_en import (
+    enrich_boards_meta_i18n,
+    enrich_dimensions_i18n,
+    enrich_features_i18n,
+    enrich_presets_i18n,
+    enrich_source_i18n,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -162,15 +169,15 @@ def make_handler(db: RadarDB, collector: AutoCollector, port: int):
                 self._send_json(
                     {
                         "models": models_out,
-                        "dimensions": DIMENSIONS,
-                        "features": FEATURES,
-                        "presets": PRESETS,
+                        "dimensions": enrich_dimensions_i18n(DIMENSIONS),
+                        "features": enrich_features_i18n(FEATURES),
+                        "presets": enrich_presets_i18n(PRESETS),
                         "default_weights": DEFAULT_WEIGHTS,
                         "categories": NEWS_CATEGORIES,
                         "vendor_tags": VENDOR_TAGS,
-                        "boards_meta": LMARENA_BOARDS_META,
+                        "boards_meta": enrich_boards_meta_i18n(LMARENA_BOARDS_META),
                         "news": db.get_news(limit=120),
-                        "sources": db.get_sources(),
+                        "sources": [enrich_source_i18n(s) for s in db.get_sources()],
                         "logs": db.get_recent_logs(24),
                         "settings": db.get_settings(),
                         "sync_state": sync_state,

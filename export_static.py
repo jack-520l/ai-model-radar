@@ -24,6 +24,13 @@ from seed_data import (
     PRESETS,
     VENDOR_TAGS,
 )
+from seed_data_en import (
+    enrich_boards_meta_i18n,
+    enrich_dimensions_i18n,
+    enrich_features_i18n,
+    enrich_presets_i18n,
+    enrich_source_i18n,
+)
 from server import build_summary_stats
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -152,15 +159,15 @@ def export_static_snapshot(
             "host_provider": "GitHub Pages + GitHub Actions 免费云端托管",
         },
         "models": models_out,
-        "dimensions": DIMENSIONS,
-        "features": FEATURES,
-        "presets": PRESETS,
+        "dimensions": enrich_dimensions_i18n(DIMENSIONS),
+        "features": enrich_features_i18n(FEATURES),
+        "presets": enrich_presets_i18n(PRESETS),
         "default_weights": DEFAULT_WEIGHTS,
         "categories": NEWS_CATEGORIES,
         "vendor_tags": VENDOR_TAGS,
-        "boards_meta": LMARENA_BOARDS_META,
+        "boards_meta": enrich_boards_meta_i18n(LMARENA_BOARDS_META),
         "news": db.get_news(limit=120),
-        "sources": db.get_sources(),
+        "sources": [enrich_source_i18n(s) for s in db.get_sources()],
         "logs": db.get_recent_logs(24),
         "settings": {"auto_interval_minutes": cloud_interval_minutes},
         "sync_state": sync_state,
