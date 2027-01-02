@@ -2759,18 +2759,201 @@
       : `<div class="muted-sm">${esc(t("sources.logsEmpty"))}</div>`;
   }
 
-  function updateNavFade() {
-    const nav = $(".nav-tabs");
-    if (!nav) return;
-    const atEnd = nav.scrollWidth <= nav.clientWidth + 2 || nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 4;
-    nav.classList.toggle("scrolled-end", atEnd);
+  /* 苹果风格滑动分段控件控制器（平滑 translate3d + 宽度过渡、移动端水平拖动不干扰竖滑、键盘无障碍与降级适配） */
+  const segControllers = new Map();
+
+  function syncSegThumb(container, animate = false) {
+    if (!container) return;
+    const thumb = container.querySelector(".seg-thumb");
+    const active = container.querySelector(".active");
+    if (!thumb || !active) {
+      if (thumb) thumb.classList.remove("is-ready");
+      return;
+    }
+    const left = active.offsetLeft;
+    const width = active.offsetWidth;
+    if (width <= 0) return;
+
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!animate || reduceMotion) {
+      thumb.classList.add("no-animate");
+      thumb.style.transform = `translate3d(${left}px, 0, 0)`;
+      thumb.style.width = `${width}px`;
+      thumb.classList.add("is-ready");
+      void thumb.offsetWidth;
+      requestAnimationFrame(() => thumb.classList.remove("no-animate"));
+    } else {
+      thumb.classList.remove("no-animate");
+      thumb.style.transform = `translate3d(${left}px, 0, 0)`;
+      thumb.style.width = `${width}px`;
+      thumb.classList.add("is-ready");
+    }
   }
 
-  function switchSubtab(subtab) {
+  function syncAllSegThumbs(animate = false) {
+    segControllers.forEach((_, container) => syncSegThumb(container, animate));
+  }
+
+  function initAppleSegmented(container, itemSelector, onSelect) {
+    if (!container || segControllers.has(container)) return;
+    const thumb = container.querySelector(".seg-thumb");
+    const getItems = () => Array.from(container.querySelectorAll(itemSelector));
+
+    let pointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let startThumbLeft = 0;
+    let thumbW = 0;
+    let lockedAxis = null;
+    let dragMoved = false;
+    let suppressNextClick = false;
+
+    container.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      const active = container.querySelector(".active");
+      if (!active || !thumb) return;
+      pointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      startThumbLeft = active.offsetLeft;
+      thumbW = active.offsetWidth;
+      lockedAxis = null;
+      dragMoved = false;
+    });
+
+    container.addEventListener("pointermove", (e) => {
+      if (pointerId === null || e.pointerId !== pointerId || !thumb) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (!lockedAxis) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (Math.abs(dy) > Math.abs(dx)) {
+          lockedAxis = "y";
+          pointerId = null;
+          return;
+        }
+        lockedAxis = "x";
+        dragMoved = true;
+        container.classList.add("is-dragging");
+        try {
+          container.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+      }
+      if (lockedAxis !== "x") return;
+
+      const items = getItems();
+      if (!items.length) return;
+      const minLeft = items[0].offsetLeft;
+      const last = items[items.length - 1];
+      const maxLeft = last.offsetLeft + last.offsetWidth - thumbW;
+      const nextLeft = Math.max(minLeft, Math.min(maxLeft, startThumbLeft + dx));
+      const center = nextLeft + thumbW / 2;
+
+      let closest = items[0];
+      let bestDist = Infinity;
+      items.forEach((btn) => {
+        const c = btn.offsetLeft + btn.offsetWidth / 2;
+        const d = Math.abs(c - center);
+        if (d < bestDist) {
+          bestDist = d;
+          closest = btn;
+        }
+      });
+
+      const clampedForClosest = Math.max(minLeft, Math.min(last.offsetLeft + last.offsetWidth - closest.offsetWidth, nextLeft));
+      thumb.style.transform = `translate3d(${clampedForClosest}px, 0, 0)`;
+      thumb.style.width = `${closest.offsetWidth}px`;
+    });
+
+    const finishDrag = (e) => {
+      if (pointerId === null || e.pointerId !== pointerId) return;
+      const wasDragging = lockedAxis === "x" && dragMoved;
+      pointerId = null;
+      lockedAxis = null;
+      container.classList.remove("is-dragging");
+      if (!wasDragging || !thumb) return;
+
+      suppressNextClick = true;
+      setTimeout(() => { suppressNextClick = false; }, 120);
+
+      const items = getItems();
+      const thumbRect = thumb.getBoundingClientRect();
+      const trackRect = container.getBoundingClientRect();
+      const center = thumbRect.left - trackRect.left + thumbRect.width / 2;
+
+      let closest = items[0];
+      let bestDist = Infinity;
+      items.forEach((btn) => {
+        const c = btn.offsetLeft + btn.offsetWidth / 2;
+        const d = Math.abs(c - center);
+        if (d < bestDist) {
+          bestDist = d;
+          closest = btn;
+        }
+      });
+      if (closest && !closest.classList.contains("active")) {
+        onSelect(closest, true);
+      } else {
+        syncSegThumb(container, true);
+      }
+    };
+
+    container.addEventListener("pointerup", finishDrag);
+    container.addEventListener("pointercancel", finishDrag);
+
+    container.addEventListener("click", (e) => {
+      if (suppressNextClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      const btn = e.target.closest(itemSelector);
+      if (btn && container.contains(btn)) {
+        onSelect(btn, true);
+      }
+    });
+
+    container.addEventListener("keydown", (e) => {
+      const items = getItems();
+      const idx = items.indexOf(document.activeElement);
+      if (idx < 0) return;
+      let nextIdx = -1;
+      if (e.key === "ArrowRight") nextIdx = (idx + 1) % items.length;
+      else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + items.length) % items.length;
+      else if (e.key === "Home") nextIdx = 0;
+      else if (e.key === "End") nextIdx = items.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        const target = items[nextIdx];
+        target.focus();
+        onSelect(target, true);
+      }
+    });
+
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => syncSegThumb(container, false));
+      ro.observe(container);
+      segControllers.set(container, ro);
+    } else {
+      segControllers.set(container, null);
+    }
+    syncSegThumb(container, false);
+  }
+
+  function updateNavFade() {
+    syncAllSegThumbs(false);
+  }
+
+  function switchSubtab(subtab, animate = true) {
     state.rankingSubtab = subtab === "flagship" || subtab === "domestic-bench" ? subtab : "all";
     $$("#rankingSubtabs [data-subtab]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.subtab === state.rankingSubtab);
+      const isAct = b.dataset.subtab === state.rankingSubtab;
+      b.classList.toggle("active", isAct);
+      b.setAttribute("aria-selected", isAct ? "true" : "false");
     });
+    syncSegThumb($("#rankingSubtabs"), animate);
     $("#subpanel-all")?.classList.toggle("active", state.rankingSubtab === "all");
     $("#subpanel-flagship")?.classList.toggle("active", state.rankingSubtab === "flagship");
     $("#subpanel-domestic-bench")?.classList.toggle("active", state.rankingSubtab === "domestic-bench");
@@ -2778,39 +2961,40 @@
     if (state.rankingSubtab === "flagship" || state.rankingSubtab === "domestic-bench") renderFlagshipTab();
   }
 
-  function switchTab(tab, subtab = null) {
+  function switchTab(tab, subtab = null, animate = true) {
     if (tab === "flagship") {
-      switchTab("ranking", "flagship");
+      switchTab("ranking", "flagship", animate);
       return;
     }
     if (tab === "domestic-bench" || tab === "bench") {
-      switchTab("ranking", "domestic-bench");
+      switchTab("ranking", "domestic-bench", animate);
       return;
     }
     if (tab === "all") {
-      switchTab("ranking", "all");
+      switchTab("ranking", "all", animate);
       return;
     }
     state.activeTab = tab;
     $$(".nav-tab").forEach((b) => {
       const isAct = b.dataset.tab === tab;
       b.classList.toggle("active", isAct);
-      if (isAct && isMobileViewport() && b.scrollIntoView) {
-        b.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-      }
+      b.setAttribute("aria-selected", isAct ? "true" : "false");
     });
+    syncSegThumb($("#mainNavTabs"), animate);
     $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tab}`));
     if (tab === "ranking" && subtab) {
-      switchSubtab(subtab);
-    } else if (tab === "ranking" && (state.rankingSubtab === "flagship" || state.rankingSubtab === "domestic-bench")) {
-      renderFlagshipTab();
+      switchSubtab(subtab, animate);
+    } else if (tab === "ranking") {
+      syncSegThumb($("#rankingSubtabs"), false);
+      if (state.rankingSubtab === "flagship" || state.rankingSubtab === "domestic-bench") {
+        renderFlagshipTab();
+      }
     }
     renderCompareDock();
     if (tab === "compare") renderCompareTab();
     if (tab === "news") renderNewsTab();
     if (tab === "sources") renderSourcesTab();
     window.scrollTo({ top: 0, behavior: "smooth" });
-    setTimeout(updateNavFade, 220);
   }
 
   function applyRouteFromUrl() {
@@ -2818,7 +3002,9 @@
     const params = new URLSearchParams(window.location.search || "");
     const route = hash || (params.get("tab") || "").trim().toLowerCase();
     if (route === "sources" || route === "guide" || route === "compare" || route === "news" || route === "flagship" || route === "domestic-bench" || route === "bench" || route === "all" || route === "ranking") {
-      switchTab(route);
+      switchTab(route, null, false);
+    } else {
+      syncAllSegThumbs(false);
     }
   }
 
@@ -2852,16 +3038,15 @@
           // ignore
         }
         renderAll();
+        requestAnimationFrame(() => syncAllSegThumbs(false));
       });
     });
-    const navEl = $(".nav-tabs");
-    if (navEl) {
-      navEl.addEventListener("scroll", updateNavFade, { passive: true });
-      window.addEventListener("resize", updateNavFade, { passive: true });
-      setTimeout(updateNavFade, 100);
+    initAppleSegmented($("#mainNavTabs"), ".nav-tab", (btn, anim) => switchTab(btn.dataset.tab, null, anim));
+    initAppleSegmented($("#rankingSubtabs"), "[data-subtab]", (btn, anim) => switchSubtab(btn.dataset.subtab, anim));
+    window.addEventListener("resize", () => syncAllSegThumbs(false), { passive: true });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => syncAllSegThumbs(false));
     }
-    $$(".nav-tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
-    $$("#rankingSubtabs [data-subtab]").forEach((b) => b.addEventListener("click", () => switchSubtab(b.dataset.subtab)));
     $("#btnTogglePicker")?.addEventListener("click", () => {
       state.pickerOpen = !state.pickerOpen;
       renderPickerPanel();

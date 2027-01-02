@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="AI大模型雷达：43款主流大模型实时盲测榜单与横向对比，支持自定义权重、国内对标与3步帮我选。" />
   <title data-i18n="app.title">AI大模型雷达 · AI大模型榜单与对比</title>
-  <link rel="stylesheet" href="./styles.css?v=20270102r" />
+  <link rel="stylesheet" href="./styles.css?v=20270102s" />
 </head>
 <body>
   <!-- 极简顶部导航：主导航仅保留 榜单 / 对比 / 动向 -->
@@ -42,10 +42,13 @@
         </div>
       </div>
 
-      <nav class="nav-tabs" data-i18n-aria="aria.nav" aria-label="主功能导航">
-        <button class="nav-tab active" data-tab="ranking" data-i18n="nav.ranking">榜单</button>
-        <button class="nav-tab" data-tab="compare" data-i18n="nav.compare">对比</button>
-        <button class="nav-tab" data-tab="news" data-i18n="nav.news">动向</button>
+      <nav class="nav-tabs-bar" data-i18n-aria="aria.nav" aria-label="主功能导航">
+        <div class="nav-tabs apple-seg apple-seg-lg" id="mainNavTabs" role="tablist">
+          <span class="seg-thumb" aria-hidden="true"></span>
+          <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-tab="ranking" data-i18n="nav.ranking">榜单</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="compare" data-i18n="nav.compare">对比</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="news" data-i18n="nav.news">动向</button>
+        </div>
       </nav>
     </div>
   </header>
@@ -81,10 +84,11 @@
       <!-- 榜单子标签切换：全部模型 / 旗舰对比 / 国内对标 + 帮我选入口 -->
       <div class="subtab-bar">
         <div class="subtab-bar-left">
-          <div class="segmented subtab-segmented" id="rankingSubtabs" role="tablist" data-i18n-aria="aria.subtabs" aria-label="榜单视图切换">
-            <button type="button" class="seg-btn active" data-subtab="all" data-i18n="subtab.all">全部模型</button>
-            <button type="button" class="seg-btn" data-subtab="flagship" data-i18n="subtab.flagship">旗舰对比</button>
-            <button type="button" class="seg-btn" data-subtab="domestic-bench" data-i18n="subtab.domesticBench">国内对标</button>
+          <div class="segmented subtab-segmented apple-seg apple-seg-sm" id="rankingSubtabs" role="tablist" data-i18n-aria="aria.subtabs" aria-label="榜单视图切换">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-subtab="all" data-i18n="subtab.all">全部模型</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-subtab="flagship" data-i18n="subtab.flagship">旗舰对比</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-subtab="domestic-bench" data-i18n="subtab.domesticBench">国内对标</button>
           </div>
           <button type="button" class="btn btn-primary btn-sm picker-entry-btn" id="btnTogglePicker" aria-expanded="false">
             <span data-i18n="picker.openBtn">帮我选</span>
@@ -575,9 +579,9 @@
     </div>
   </footer>
 
-  <script src="./locales/zh-CN.js?v=20270102r"></script>
-  <script src="./locales/en.js?v=20270102r"></script>
-  <script src="./i18n.js?v=20270102r"></script>
-  <script src="./app.js?v=20270102r"></script>
+  <script src="./locales/zh-CN.js?v=20270102s"></script>
+  <script src="./locales/en.js?v=20270102s"></script>
+  <script src="./i18n.js?v=20270102s"></script>
+  <script src="./app.js?v=20270102s"></script>
 </body>
 </html>
