@@ -13,7 +13,7 @@ from seed_data import DIMENSIONS, PRESETS
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_HISTORY_DIR = BASE_DIR / "history" / "snapshots"
-RANKING_RULE_VERSION = "2027-01-02-value-priced-v2"
+RANKING_RULE_VERSION = "2027-01-02-official-price-v3"
 RETENTION_DAYS = 90
 
 _DATE_FILE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.json$")

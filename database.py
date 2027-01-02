@@ -36,6 +36,15 @@ BLIND_FEATURE_KEYS = tuple(k for k in FEATURE_KEYS if k != "speed_cost")
 LOCKED_OFFICIAL_PRICE_MODELS: dict[str, dict[str, Any]] = {
     m["id"]: m for m in INITIAL_MODELS if m.get("lock_official_price")
 }
+SEED_PRICE_META_MAP: dict[str, dict[str, Any]] = {
+    m["id"]: {
+        "price_source_url": m.get("price_source_url") or "",
+        "price_verified_date": m.get("price_verified_date") or "",
+        "official_input_price": m.get("input_price"),
+        "official_output_price": m.get("output_price"),
+    }
+    for m in INITIAL_MODELS
+}
 
 
 def _calc_locked_cost_score(in_price: float, out_price: float) -> float:
@@ -332,7 +341,7 @@ class RadarDB:
                 """
                 UPDATE models
                 SET input_price = ?, output_price = ?, price_source = ?, openrouter_matched_id = '',
-                    pros_json = ?, cons_json = ?,
+                    tagline = ?, pros_json = ?, cons_json = ?,
                     dimensions_json = ?, features_json = ?, evidence_json = ?
                 WHERE id = ?
                 """,
@@ -340,6 +349,7 @@ class RadarDB:
                     in_p,
                     out_p,
                     psrc,
+                    sm["tagline"],
                     json.dumps(sm["pros"], ensure_ascii=False),
                     json.dumps(sm["cons"], ensure_ascii=False),
                     json.dumps(dims, ensure_ascii=False),
@@ -394,6 +404,8 @@ class RadarDB:
             "input_price": row["input_price"],
             "output_price": row["output_price"],
             "price_source": row["price_source"],
+            "price_source_url": SEED_PRICE_META_MAP.get(row["id"], {}).get("price_source_url", ""),
+            "price_verified_date": SEED_PRICE_META_MAP.get(row["id"], {}).get("price_verified_date", ""),
             "lock_official_price": bool(row["id"] in LOCKED_OFFICIAL_PRICE_MODELS),
             "supports_vision": bool(row["supports_vision"]),
             "arena_elo": row["arena_elo"],

@@ -1962,16 +1962,21 @@
 
       let priceLine = "";
       if (hasAnyPrice(m)) {
+        const verDateTxt = m.price_verified_date ? ` · ${esc(t("ranking.priceVerified", { date: m.price_verified_date }))}` : "";
         if (isEn()) {
-          const priceOrigin = (!m.lock_official_price && m.openrouter_matched_id)
-            ? `OpenRouter · ${formatContext(m.context_k)} ctx`
-            : `${esc(mPriceSource(m))} · ${formatContext(m.context_k)} ctx`;
+          const srcHtml = (!m.lock_official_price && m.openrouter_matched_id)
+            ? "OpenRouter"
+            : (m.price_source_url
+              ? `<a class="text-link" href="${esc(m.price_source_url)}" target="_blank" rel="noopener noreferrer">${esc(mPriceSource(m))} ↗</a>`
+              : esc(mPriceSource(m)));
+          const priceOrigin = `${srcHtml}${verDateTxt} · ${formatContext(m.context_k)} ctx`;
           priceLine = `<div class="primary-metric">$${Number(m.input_price).toFixed(2)} / $${Number(m.output_price).toFixed(2)} <span class="muted-sm">/1M</span></div><div class="sub-text">${priceOrigin}</div>`;
         } else {
           const pParts = priceToCnyParts(m);
-          const priceOrigin = (!m.lock_official_price && m.openrouter_matched_id)
-            ? `API 定价 $${m.input_price}/$${m.output_price} · ${formatContext(m.context_k)}`
-            : `${esc(m.price_source || "厂商官网价")} ($${m.input_price}/$${m.output_price}) · ${formatContext(m.context_k)}`;
+          const srcHtml = (!m.lock_official_price && m.openrouter_matched_id)
+            ? `API 定价 $${m.input_price}/$${m.output_price}`
+            : `${m.price_source_url ? `<a class="text-link" href="${esc(m.price_source_url)}" target="_blank" rel="noopener noreferrer">${esc(m.price_source || "厂商官网价")} ↗</a>` : esc(m.price_source || "厂商官网价")} ($${m.input_price}/$${m.output_price})`;
+          const priceOrigin = `${srcHtml}${verDateTxt} · ${formatContext(m.context_k)}`;
           priceLine = `<div class="primary-metric" title="${esc(PRICE_ASSUMPTION_NOTE)}">入 ¥${pParts.inCny.toFixed(2)} / 出 ¥${pParts.outCny.toFixed(2)}</div><div class="sub-text">${priceOrigin}</div>`;
         }
       } else {
@@ -2149,7 +2154,9 @@
     const verifyCfg = ev._verify_config || "text_style_control";
     const verifyModel = ev._verify_model || m.arena_matched_name || m.name;
     const hfJsonUrl = buildHfVerifyUrl(verifyCfg, verifyModel);
-    const orUrl = m.openrouter_matched_id ? `https://openrouter.ai/models/${encodeURI(m.openrouter_matched_id)}` : "";
+    const orUrl = (!m.lock_official_price && m.openrouter_matched_id) ? `https://openrouter.ai/models/${encodeURI(m.openrouter_matched_id)}` : "";
+    const officialPriceUrl = m.price_source_url || "";
+    const verDateSuffix = m.price_verified_date ? ` · ${t("ranking.priceVerified", { date: m.price_verified_date })}` : "";
     const pParts = priceToCnyParts(m);
 
     $("#drawerHeaderContent").innerHTML = `
@@ -2203,10 +2210,10 @@
     const priceProvHtml = isEn()
       ? ((!m.lock_official_price && m.openrouter_matched_id)
         ? `OpenRouter Standard ID <code>${esc(m.openrouter_matched_id)}</code> (batch/free variants excluded)`
-        : (hasAnyPrice(m) ? `Source: <strong>${esc(mPriceSource(m))}</strong> ($${m.input_price}/$${m.output_price}/M)` : esc(t("drawer.unpricedProv"))))
+        : (hasAnyPrice(m) ? `Source: <strong>${esc(mPriceSource(m))}</strong> ($${m.input_price}/$${m.output_price}/M${esc(verDateSuffix)})` : esc(t("drawer.unpricedProv"))))
       : ((!m.lock_official_price && m.openrouter_matched_id)
         ? `OpenRouter 正式 ID <code>${esc(m.openrouter_matched_id)}</code>（已排除 batch/free 变体）`
-        : (hasAnyPrice(m) ? `采用 <strong>${esc(m.price_source)}</strong>（$${m.input_price}/$${m.output_price}/M）` : esc(t("drawer.unpricedProv"))));
+        : (hasAnyPrice(m) ? `采用 <strong>${esc(m.price_source)}</strong>（$${m.input_price}/$${m.output_price}/M${esc(verDateSuffix)}）` : esc(t("drawer.unpricedProv"))));
 
     $("#drawerBody").innerHTML = `
       <div class="evidence-box">
@@ -2217,6 +2224,7 @@
           <a class="verify-link" href="https://arena.ai/leaderboard" target="_blank" rel="noopener noreferrer">${esc(t("drawer.verifyArena"))}</a>
           <a class="verify-link" href="${esc(hfJsonUrl)}" target="_blank" rel="noopener noreferrer">${esc(t("drawer.verifyHf"))}</a>
           ${orUrl ? `<a class="verify-link" href="${esc(orUrl)}" target="_blank" rel="noopener noreferrer">${esc(t("drawer.verifyOr"))}</a>` : ""}
+          ${officialPriceUrl ? `<a class="verify-link" href="${esc(officialPriceUrl)}" target="_blank" rel="noopener noreferrer">${esc(t("drawer.verifyOfficialPrice"))}</a>` : ""}
         </div>
       </div>
 

@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 import requests
 
 from database import BLIND_FEATURE_KEYS, FEATURE_KEYS, RadarDB, utc_now_iso
-from seed_data import LMARENA_BOARDS_META
+from seed_data import INITIAL_MODELS, LMARENA_BOARDS_META
 
 HTTP_HEADERS = {
     "User-Agent": "AIModelRadar/4.0 (+http://127.0.0.1:8765; local-aggregator)",
@@ -187,6 +187,45 @@ HIGH_TIER_MARKERS = ("(max)", "(xhigh)", "(high)")
 
 def clamp(val: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, val))
+
+
+OFFICIAL_REF_PRICE_OVERRIDES: dict[str, tuple[float, float]] = {
+    "mistral-5-flash": (0.21, 0.60),
+    "glm-5-3": (1.40, 4.40),
+}
+SEED_OFFICIAL_PRICES: dict[str, tuple[float, float]] = {
+    m["id"]: OFFICIAL_REF_PRICE_OVERRIDES.get(m["id"], (float(m["input_price"]), float(m["output_price"])))
+    for m in INITIAL_MODELS
+    if m.get("input_price") is not None and m.get("output_price") is not None
+}
+
+
+def check_openrouter_price_drift(
+    model_id: str,
+    model_name: str,
+    or_in: float,
+    or_out: float,
+    ref_prices: dict[str, tuple[float, float]] | None = None,
+    *,
+    locked: bool = False,
+    threshold: float = 0.30,
+) -> str | None:
+    """检查 OpenRouter 实时报价与厂商官网未缓存标准价的偏差；超过 30% 时返回警告信息（仅记警告，不自动改价）。"""
+    refs = ref_prices if ref_prices is not None else SEED_OFFICIAL_PRICES
+    ref = refs.get(model_id)
+    if not ref:
+        return None
+    ref_in, ref_out = ref
+    in_diff = (abs(or_in - ref_in) / ref_in) if ref_in > 0 else 0.0
+    out_diff = (abs(or_out - ref_out) / ref_out) if ref_out > 0 else 0.0
+    max_diff = max(in_diff, out_diff)
+    if max_diff <= threshold:
+        return None
+    status_note = "已锁定厂商官网价" if locked else "请核实是否改用官网价（未自动改价）"
+    return (
+        f"{model_name} ({model_id}): OpenRouter ${or_in:.4g}/${or_out:.4g} "
+        f"与官网基准 ${ref_in:.4g}/${ref_out:.4g} 偏差 {max_diff * 100:.0f}% (>30%，{status_note})"
+    )
 
 
 def compute_cost_score(input_price: float, output_price: float) -> float:
@@ -796,6 +835,8 @@ class AutoCollector:
             parts = [f"抓取 {len(news)} 条，新增 {inserted} 条"]
             if metrics_updated > 0:
                 parts.append(f"同步 {metrics_updated} 款模型数据")
+            if stype == "openrouter" and getattr(self, "_last_price_warnings", None):
+                parts.append(f"价格偏差>30%警告 {len(self._last_price_warnings)} 款（仅记警告未自动改价）")
             msg = "；".join(parts)
             self.db.update_source_status(sid, sname, status="ok", message=msg, duration_ms=ms, new_items=inserted, metrics_updated=metrics_updated)
             return {"id": sid, "status": "ok", "new_items": inserted, "metrics_updated": metrics_updated, "duration_ms": ms}
@@ -905,9 +946,8 @@ class AutoCollector:
 
         local_models = self.db.get_all_models()
         metrics_updated = 0
+        drift_warnings: list[str] = []
         for lm in local_models:
-            if lm.get("lock_official_price"):
-                continue
             matched_rm = None
             matched_id = ""
             for cand in lm.get("openrouter_ids", []):
@@ -928,6 +968,22 @@ class AutoCollector:
             if in_p <= 0 and out_p <= 0:
                 continue
 
+            is_locked = bool(lm.get("lock_official_price"))
+            warn = check_openrouter_price_drift(
+                lm["id"],
+                lm["name"],
+                in_p,
+                out_p,
+                locked=is_locked,
+            )
+            if warn:
+                drift_warnings.append(warn)
+                if not is_locked:
+                    print(f"::warning::[价格偏差>30%检查] {warn}", flush=True)
+
+            if is_locked:
+                continue
+
             ctx = matched_rm.get("context_length") or 0
             ctx_k = int(round(ctx / 1000)) if isinstance(ctx, (int, float)) and ctx >= 4000 else None
             arch = matched_rm.get("architecture") or {}
@@ -946,6 +1002,7 @@ class AutoCollector:
             )
             if ok:
                 metrics_updated += 1
+        self._last_price_warnings = [w for w in drift_warnings if "未自动改价" in w]
 
         sorted_remote = sorted(standard_map.values(), key=lambda x: x.get("created") or 0, reverse=True)
         focus_prefixes = ("openai/", "google/", "anthropic/", "deepseek/", "qwen/", "z-ai/", "moonshotai/", "xiaomi/", "minimax/", "meta/", "x-ai/")
@@ -1091,6 +1148,7 @@ class AutoCollector:
             )
             if ok:
                 metrics_updated += 1
+        self._last_price_warnings = [w for w in drift_warnings if "未自动改价" in w]
 
         overall_map = boards.get("text_style_control:overall", {})
         sorted_top = sorted(overall_map.values(), key=lambda x: x["rank"])[:15]

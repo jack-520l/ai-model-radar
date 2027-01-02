@@ -152,24 +152,45 @@ class RadarV4Tests(unittest.TestCase):
             self.assertAlmostEqual(models["dola-seed-2-0-pro"]["input_price"], 0.44, places=2)
             self.assertIn("火山引擎", models["dola-seed-2-0-pro"]["price_source"])
 
-            # Kimi K3 ($3/$15) 与 Kimi K3.1 Pro ($2/$10) 锁定厂商官网价，OpenRouter 同步不得覆盖
-            fake_kimi_payload = {
+            # Kimi K3 ($3/$15) 与 Kimi K3.1 Pro ($2/$10) + 其余 4 款价差 >30% 模型锁定厂商官网价并附来源链接与核实日期，OpenRouter 同步不得覆盖
+            fake_locked_payload = {
                 "data": [
                     {"id": "moonshotai/kimi-k3", "name": "Kimi K3", "context_length": 1048576, "pricing": {"prompt": "0.000000192", "completion": "0.0000159"}, "created": 102},
                     {"id": "moonshotai/kimi-k3.1-pro", "name": "Kimi K3.1 Pro", "context_length": 1048576, "pricing": {"prompt": "0.0000003", "completion": "0.000008"}, "created": 103},
+                    {"id": "deepseek/deepseek-v4.1-flash-1214", "name": "DS Flash", "context_length": 1048576, "pricing": {"prompt": "0.00000015", "completion": "0.0000006"}, "created": 104},
+                    {"id": "qwen/qwen4-35b-a3b", "name": "Qwen 35B", "context_length": 1048576, "pricing": {"prompt": "0.00000002", "completion": "0.00000015"}, "created": 105},
+                    {"id": "tencent/hy4", "name": "Hy4", "context_length": 1048576, "pricing": {"prompt": "0.000000417", "completion": "0.0000012505"}, "created": 106},
+                    {"id": "tencent/hy4.1-flash", "name": "Hy4.1 Flash", "context_length": 1048576, "pricing": {"prompt": "0.000000035", "completion": "0.0000001405"}, "created": 107},
                 ]
             }
-            mock_resp.json.return_value = fake_kimi_payload
+            mock_resp.json.return_value = fake_locked_payload
             with patch("collector.requests.get", return_value=mock_resp):
-                _, updated_kimi = collector.fetch_openrouter_models("https://openrouter.ai/api/v1/models", "OpenRouter")
-            self.assertEqual(updated_kimi, 0)
+                _, updated_locked = collector.fetch_openrouter_models("https://openrouter.ai/api/v1/models", "OpenRouter")
+            self.assertEqual(updated_locked, 0)
             models_after = {m["id"]: m for m in db.get_all_models()}
-            self.assertEqual(models_after["kimi-k3"]["input_price"], 3.0)
-            self.assertEqual(models_after["kimi-k3"]["output_price"], 15.0)
-            self.assertEqual(models_after["kimi-k3"]["price_source"], "厂商官网价")
-            self.assertEqual(models_after["kimi-k3-1-pro"]["input_price"], 2.0)
-            self.assertEqual(models_after["kimi-k3-1-pro"]["output_price"], 10.0)
-            self.assertEqual(models_after["kimi-k3-1-pro"]["price_source"], "厂商官网价")
+            expected_locked = {
+                "kimi-k3": (3.0, 15.0),
+                "kimi-k3-1-pro": (2.0, 10.0),
+                "deepseek-v4-1-flash": (0.30, 1.20),
+                "qwen4-35b-a3b": (0.06, 0.36),
+                "tencent-hy4": (0.834, 2.501),
+                "tencent-hy4-1-flash": (0.070, 0.281),
+            }
+            for mid, (exp_in, exp_out) in expected_locked.items():
+                self.assertEqual(models_after[mid]["input_price"], exp_in)
+                self.assertEqual(models_after[mid]["output_price"], exp_out)
+                self.assertIn("厂商官网价", models_after[mid]["price_source"])
+                self.assertTrue(models_after[mid]["price_source_url"].startswith("https://"))
+                self.assertEqual(models_after[mid]["price_verified_date"], "2027-01-02")
+            self.assertIn("平峰半价", models_after["deepseek-v4-1-flash"]["price_source"])
+
+            # 定期检查：偏差 >30% 时返回警告，<=30% 时无警告
+            from collector import check_openrouter_price_drift
+            self.assertIsNone(check_openrouter_price_drift("gpt-6-2-sol", "GPT-6.2 Sol", 2.0, 10.0))
+            self.assertIsNone(check_openrouter_price_drift("mistral-5-flash", "Mistral 5 Flash", 0.168, 0.48))  # -20% <= 30%
+            warn_msg = check_openrouter_price_drift("gpt-6-2-sol", "GPT-6.2 Sol", 1.0, 10.0)  # -50% > 30%
+            self.assertIsNotNone(warn_msg)
+            self.assertIn("未自动改价", warn_msg)
 
             # MAI-Code-2.1 标记“价格未公开”，其他榜单保持 72.0 默认值，不参与高性价比榜快照排名
             self.assertIsNone(models_after["mai-code-2-1"]["input_price"])
