@@ -1148,7 +1148,6 @@ class AutoCollector:
             )
             if ok:
                 metrics_updated += 1
-        self._last_price_warnings = [w for w in drift_warnings if "未自动改价" in w]
 
         overall_map = boards.get("text_style_control:overall", {})
         sorted_top = sorted(overall_map.values(), key=lambda x: x["rank"])[:15]
