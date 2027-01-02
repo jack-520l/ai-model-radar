@@ -207,6 +207,49 @@ class RadarV4Tests(unittest.TestCase):
             self.assertEqual(mock_get.call_count, 2)
             mock_sleep.assert_called_once()
 
+    def test_text_only_models_multimodal_baseline_50(self) -> None:
+        import json
+
+        text_only_ids = []
+        for m in INITIAL_MODELS:
+            if not m.get("supports_vision", True):
+                text_only_ids.append(m["id"])
+                arena_names = m.get("arena_names") or [m["name"]]
+                mock_boards = {
+                    "text_style_control:overall": normalize_board_rows([
+                        {"row": {"model_name": arena_names[0], "rating": 1460, "rank": 20, "vote_count": 2000, "leaderboard_publish_date": "2026-12-28", "organization": "x", "license": "MIT"}},
+                        {"row": {"model_name": "Floor", "rating": 1400, "rank": 100, "vote_count": 1000, "leaderboard_publish_date": "2026-12-28", "organization": "x", "license": "MIT"}},
+                    ]),
+                }
+                res = synthesize_model_scores(m, mock_boards, arena_names)
+                self.assertIsNotNone(res, f"{m['id']} synthesize_model_scores returned None")
+                self.assertEqual(res["dimensions"]["multimodal"], 50.0, f"{m['id']} supports_vision=0 must have multimodal=50.0")
+                self.assertEqual(res["features"]["vision_pdf"], 50.0, f"{m['id']} supports_vision=0 must have vision_pdf=50.0")
+                self.assertEqual(res["evidence"]["dim_multimodal"]["source"], "unsupported", f"{m['id']} must mark dim_multimodal unsupported")
+        self.assertIn("ernie-5-5-flash", text_only_ids)
+
+        # 即使外部基准误填了 vision_pdf，只要 supports_vision=0 也必须强制按基线 50 分计
+        fake_text_only = {
+            "id": "fake-text-only",
+            "supports_vision": 0,
+            "external_benchmarks": {
+                "code_debug": {"score": 80.0, "test_name": "LiveCodeBench", "raw_result": "80"},
+                "vision_pdf": {"score": 92.0, "test_name": "OCRBench", "raw_result": "92"},
+            },
+        }
+        fake_res = synthesize_model_scores(fake_text_only, {}, [])
+        self.assertIsNotNone(fake_res)
+        self.assertEqual(fake_res["dimensions"]["multimodal"], 50.0)
+        self.assertEqual(fake_res["evidence"]["dim_multimodal"]["source"], "unsupported")
+
+        bootstrap_path = BASE_DIR / "static" / "data" / "bootstrap.json"
+        if bootstrap_path.is_file():
+            payload = json.loads(bootstrap_path.read_text(encoding="utf-8"))
+            for m in payload.get("models", []):
+                if not m.get("supports_vision", True):
+                    mm = (m.get("dimensions") or {}).get("multimodal")
+                    self.assertEqual(mm, 50.0, f"bootstrap.json: {m.get('id')} has supports_vision=0 but multimodal={mm}")
+
 
 if __name__ == "__main__":
     unittest.main()

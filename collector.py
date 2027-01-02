@@ -365,7 +365,14 @@ def synthesize_model_scores(
         apply_fallback("long_context")
 
     # 5. 图片图表与PDF
-    if vision and document:
+    if not supports_vision:
+        features["vision_pdf"] = 50.0
+        evidence["vision_pdf"] = {
+            "source": "unsupported",
+            "board": "OpenRouter 模态核验",
+            "detail": "不支持图像输入（按基线50分计）",
+        }
+    elif vision and document:
         features["vision_pdf"] = round((vision["score_100"] + document["score_100"]) / 2, 1)
         evidence["vision_pdf"] = {
             "source": "live",
@@ -382,13 +389,6 @@ def synthesize_model_scores(
         evidence["vision_pdf"] = _fmt_ev_live("LMArena 文档榜", document, "document_style_control")
     elif "vision_pdf" in ext_map:
         apply_fallback("vision_pdf")
-    elif not supports_vision:
-        features["vision_pdf"] = 50.0
-        evidence["vision_pdf"] = {
-            "source": "unsupported",
-            "board": "OpenRouter 模态核验",
-            "detail": "不支持图像输入（按基线50分计）",
-        }
     else:
         apply_fallback("vision_pdf")
 

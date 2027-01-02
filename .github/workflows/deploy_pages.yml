@@ -41,6 +41,9 @@ jobs:
           RADAR_REPO_URL: "https://github.com/jack-520l/ai-model-radar"
         run: python export_static.py --interval 30
 
+      - name: Run unit tests and data guards
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:

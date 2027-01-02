@@ -923,14 +923,28 @@
       });
       const hasClose = Boolean(bestG && minAbsDiff <= 2.0);
       const capDiff = bestG ? dm.capScore - bestG.capScore : null;
-      const hasMajorDimDiff = Boolean(
-        bestG && CAPABILITY_DIMS.some((d) => Math.abs(Number(dm.dimensions[d.key] || 0) - Number(bestG.dimensions[d.key] || 0)) > 8.0)
-      );
-      return { dm, isRefOnly, bestG, hasClose, capDiff, hasMajorDimDiff };
+      let maxDimDiffItem = null;
+      if (bestG) {
+        CAPABILITY_DIMS.forEach((d) => {
+          const diff = Number(dm.dimensions[d.key] || 0) - Number(bestG.dimensions[d.key] || 0);
+          if (!maxDimDiffItem || Math.abs(diff) > Math.abs(maxDimDiffItem.diff)) {
+            maxDimDiffItem = { key: d.key, short: d.short, diff };
+          }
+        });
+      }
+      const hasMajorDimDiff = Boolean(maxDimDiffItem && Math.abs(maxDimDiffItem.diff) > 8.0);
+      return { dm, isRefOnly, bestG, hasClose, capDiff, maxDimDiffItem, hasMajorDimDiff };
     });
 
+    const fmtGapDelta = (val) => {
+      if (!isNum(val)) return "";
+      if (Math.abs(val) < 0.05) return t("bench.tieText");
+      const dir = val > 0 ? t("bench.higherPrefix") : t("bench.behindPrefix");
+      return `${dir} ${Math.abs(val).toFixed(1)} ${t("bench.pointUnit")}`;
+    };
+
     bCards.innerHTML = benchEntries
-      .map(({ dm, isRefOnly, bestG, hasClose, capDiff, hasMajorDimDiff }) => {
+      .map(({ dm, isRefOnly, bestG, hasClose, capDiff, maxDimDiffItem, hasMajorDimDiff }) => {
         const expanded = state.expandedBenchIds.has(dm.id);
         const pD = priceToCnyParts(dm);
         const dPriceTxt = pD ? `入 ¥${pD.inCny.toFixed(2)} / 出 ¥${pD.outCny.toFixed(2)}` : "暂无公开价";
@@ -938,32 +952,45 @@
         const gPriceTxt = pG ? `入 ¥${pG.inCny.toFixed(2)} / 出 ¥${pG.outCny.toFixed(2)}` : "暂无公开价";
 
         const tags = [];
-        if (isRefOnly) tags.push(`<span class="badge badge-warn">${esc(t("bench.refOnlyBadge"))}（${dm.verified_count}/9）</span>`);
-        if (!hasClose && bestG) tags.push(`<span class="badge badge-warn">${esc(t("bench.gapBadge"))}</span>`);
-        if (hasClose && hasMajorDimDiff) tags.push(`<span class="badge badge-warn">${esc(t("bench.structCloseBadge"))}</span>`);
-        else if (!hasClose && hasMajorDimDiff) tags.push(`<span class="badge badge-est">${esc(t("bench.structDiffBadge"))}</span>`);
+        if (bestG && capDiff !== null) {
+          const deltaTxt = fmtGapDelta(capDiff);
+          if (hasClose) {
+            tags.push(`<span class="badge badge-live">${esc(t("bench.closeBadge"))} · ${esc(deltaTxt)}</span>`);
+          } else {
+            tags.push(`<span class="badge badge-warn">${esc(t("bench.gapBadge"))} · ${esc(deltaTxt)}</span>`);
+          }
+        }
+        if (hasMajorDimDiff && maxDimDiffItem) {
+          const dimDir = maxDimDiffItem.diff >= 0 ? t("bench.higherPrefix") : t("bench.behindPrefix");
+          const dimTxt = `${maxDimDiffItem.short}${dimDir} ${Math.abs(maxDimDiffItem.diff).toFixed(1)} ${t("bench.pointUnit")}`;
+          tags.push(`<span class="badge badge-est">${esc(dimTxt)}</span>`);
+        }
+        if (isRefOnly) {
+          tags.push(`<span class="badge badge-warn">${esc(t("bench.refOnlyBadge"))}</span>`);
+        }
 
-        const diffSign = capDiff !== null && capDiff >= 0 ? "+" : "";
-        const diffTxt = capDiff !== null ? `${t("bench.diffPrefix")} ${diffSign}${capDiff.toFixed(1)}` : "—";
+        const dmCapTxt = isNum(dm.capScore) ? dm.capScore.toFixed(1) : "—";
+        const gCapTxt = bestG && isNum(bestG.capScore) ? bestG.capScore.toFixed(1) : "—";
 
         return `<article class="bench-card">
-          <div class="bench-card-main">
-            <div class="bench-card-left">
-              <div class="bench-model-line">
-                <button class="model-name-btn" data-detail="${esc(dm.id)}">${esc(dm.name)}</button>
-                <span class="muted-sm">${esc(dm.vendor)}</span>
-              </div>
-              <div class="bench-vs-line">
-                <span class="muted-sm">${esc(t("bench.vsLabel"))}</span>
-                ${bestG ? `<button class="model-name-btn" style="font-size:13.5px;" data-detail="${esc(bestG.id)}">${esc(bestG.name)}</button>` : `<span>—</span>`}
-                <span class="bench-diff-pill">${esc(diffTxt)}</span>
-              </div>
-              ${tags.length ? `<div class="bench-tags-line">${tags.join("")}</div>` : ""}
+          <div class="bench-matchup">
+            <div class="bench-side left">
+              <button class="model-name-btn bench-side-name" data-detail="${esc(dm.id)}">${esc(dm.name)}</button>
+              <div class="bench-side-meta">${esc(dm.vendor)} · ${esc(t("bench.capScoreShort"))} ${dmCapTxt}</div>
             </div>
-            <button type="button" class="btn btn-xs btn-ghost" data-toggle-bench="${esc(dm.id)}" aria-expanded="${expanded ? "true" : "false"}">${esc(expanded ? t("bench.collapse") : t("bench.expand"))}</button>
+            <div class="bench-vs-mid">${esc(t("bench.vsLabel"))}</div>
+            <div class="bench-side right">
+              ${bestG
+                ? `<button class="model-name-btn bench-side-name" data-detail="${esc(bestG.id)}">${esc(bestG.name)}</button>
+                   <div class="bench-side-meta">${esc(bestG.vendor)} · ${esc(t("bench.capScoreShort"))} ${gCapTxt}</div>`
+                : `<span class="bench-side-name">—</span>`}
+            </div>
+          </div>
+          <div class="bench-footer-row">
+            <div class="bench-tags-line">${tags.join("")}</div>
+            <button type="button" class="btn btn-xs btn-ghost bench-toggle-btn" data-toggle-bench="${esc(dm.id)}" aria-expanded="${expanded ? "true" : "false"}">${esc(expanded ? t("bench.collapse") : t("bench.expand"))}</button>
           </div>
           <div class="bench-expand-body ${expanded ? "" : "hidden"}">
-            <div class="muted-sm">不含价格能力分：国内 <strong>${isNum(dm.capScore) ? dm.capScore.toFixed(1) : "—"}</strong>${bestG ? ` vs 国外 <strong>${bestG.capScore.toFixed(1)}</strong>` : ""}</div>
             ${bestG ? `<div><div class="m-metric-label" style="margin-bottom:4px;">${esc(t("bench.dimDiffLabel"))}</div>${fmtDiffChips(dm, bestG)}</div>` : ""}
             <div class="bench-price-row">
               <span><strong>国内价格：</strong>${esc(dPriceTxt)}</span>
@@ -2256,7 +2283,7 @@
     const hash = (window.location.hash || "").replace(/^#\/?/, "").trim().toLowerCase();
     const params = new URLSearchParams(window.location.search || "");
     const route = hash || (params.get("tab") || "").trim().toLowerCase();
-    if (route === "sources" || route === "compare" || route === "news" || route === "flagship" || route === "all" || route === "ranking") {
+    if (route === "sources" || route === "guide" || route === "compare" || route === "news" || route === "flagship" || route === "all" || route === "ranking") {
       switchTab(route);
     }
   }
@@ -2272,6 +2299,20 @@
     $$("#rankingSubtabs [data-subtab]").forEach((b) => b.addEventListener("click", () => switchSubtab(b.dataset.subtab)));
     $("#btnFooterSources")?.addEventListener("click", (e) => { e.preventDefault(); switchTab("sources"); });
     $("#btnBackFromSources")?.addEventListener("click", () => switchTab("ranking"));
+    const openGuide = (e) => {
+      if (e) e.preventDefault();
+      switchTab("guide");
+    };
+    $("#btnFooterGuide")?.addEventListener("click", openGuide);
+    $("#btnBannerOpenGuide")?.addEventListener("click", openGuide);
+    $("#btnBackFromGuide")?.addEventListener("click", () => switchTab("ranking"));
+    if (localStorage.getItem("radar-guide-banner-dismissed") === "1") {
+      $("#guideNoticeBanner")?.classList.add("hidden");
+    }
+    $("#btnCloseGuideBanner")?.addEventListener("click", () => {
+      $("#guideNoticeBanner")?.classList.add("hidden");
+      localStorage.setItem("radar-guide-banner-dismissed", "1");
+    });
     const openMethodology = () => {
       $("#methodologyBackdrop").classList.remove("hidden");
       $("#methodologyModal").classList.remove("hidden");

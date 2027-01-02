@@ -2,7 +2,7 @@
 (() => {
   const MESSAGES = {
     "zh-CN": {
-      "app.title": "AI大模型雷达 · 实时盲测榜单与动向",
+      "app.title": "AI大模型雷达 · AI大模型榜单与对比",
       "app.brand": "AI大模型雷达",
       "nav.ranking": "榜单",
       "nav.compare": "对比",
@@ -68,8 +68,14 @@
       "flagship.benchDesc": "按不含价格的五维能力分匹配最接近的国外正式榜模型。",
       "bench.vsLabel": "对标",
       "bench.diffPrefix": "总分差",
+      "bench.capScoreShort": "能力分",
+      "bench.closeBadge": "接近",
       "bench.refOnlyBadge": "数据不足，仅供参考",
       "bench.gapBadge": "有一定差距",
+      "bench.higherPrefix": "高",
+      "bench.behindPrefix": "落后",
+      "bench.tieText": "持平",
+      "bench.pointUnit": "分",
       "bench.structCloseBadge": "总分接近，能力结构不同",
       "bench.structDiffBadge": "能力结构不同",
       "bench.expand": "展开 ▾",
@@ -115,8 +121,15 @@
 
       "footer.modePublic": "AI大模型雷达 · 免费公开网站（云端自动更新）",
       "footer.modeLocal": "AI大模型雷达 · 本地与公网双模式",
+      "footer.guideLink": "排名说明",
       "footer.sourcesLink": "采集与数据源",
       "footer.methodologyLink": "计分说明",
+
+      "guide.bannerTag": "公告",
+      "guide.bannerMsg": "榜单数据来源、综合得分权重、数据不足标注及价格换算规则已整理上线。",
+      "guide.bannerLink": "查看排名说明 →",
+      "guide.title": "AI 大模型雷达排名说明",
+      "guide.backToRanking": "← 返回榜单",
     },
     // 预留英文扩展：下一步只需补充 en 键值即可一键切换全站中英文
     en: {},

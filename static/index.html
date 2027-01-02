@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title data-i18n="app.title">AI大模型雷达 · 实时盲测榜单与动向</title>
-  <link rel="stylesheet" href="./styles.css?v=20270102i" />
+  <title data-i18n="app.title">AI大模型雷达 · AI大模型榜单与对比</title>
+  <link rel="stylesheet" href="./styles.css?v=20270102k" />
 </head>
 <body>
   <!-- 极简顶部导航：主导航仅保留 榜单 / 对比 / 动向 -->
@@ -55,6 +55,16 @@
           <span class="headline-text" id="latestHeadlineText">正在同步全网资讯...</span>
           <span class="headline-more" id="headlineMoreCount">全部 →</span>
         </a>
+      </div>
+
+      <!-- 首页可关闭公告：链接至“排名说明”页面 -->
+      <div class="guide-banner" id="guideNoticeBanner" role="status">
+        <div class="guide-banner-text">
+          <span class="badge badge-notice" data-i18n="guide.bannerTag">公告</span>
+          <span data-i18n="guide.bannerMsg">榜单数据来源、综合得分权重、数据不足标注及价格换算规则已整理上线。</span>
+          <a href="#guide" class="text-link" id="btnBannerOpenGuide" data-i18n="guide.bannerLink">查看排名说明 →</a>
+        </div>
+        <button type="button" class="guide-banner-close" id="btnCloseGuideBanner" aria-label="关闭公告">✕</button>
       </div>
 
       <!-- 首屏三张动态结论卡：综合第一 / 性价比最高 / 国内第一 -->
@@ -374,6 +384,46 @@
         <div class="logs-list" id="logsList"></div>
       </div>
     </section>
+
+    <!-- 页签 5：排名说明（页脚与首页公告入口） -->
+    <section class="tab-panel" id="panel-guide">
+      <div class="subtab-bar">
+        <button type="button" class="btn btn-ghost btn-sm" id="btnBackFromGuide" data-i18n="guide.backToRanking">← 返回榜单</button>
+      </div>
+      <article class="card guide-page-card">
+        <h2 class="guide-page-title" data-i18n="guide.title">AI 大模型雷达排名说明</h2>
+        <div class="guide-sections">
+          <section class="guide-section">
+            <h3>数据来源</h3>
+            <p>优先采用 Arena 盲测数据；缺项用公开评测基准补充，并逐项标注。价格优先取 OpenRouter 标准价，缺项用厂商官网定价。本站汇总公开数据，不自行测试。</p>
+          </section>
+          <section class="guide-section">
+            <h3>综合得分</h3>
+            <p>推理 25%、编程 25%、Agent 15%、多模态 15%、中文与写作 10%、性价比 10%。切换分类或自定义权重后，名次会变化。</p>
+          </section>
+          <section class="guide-section">
+            <h3>数据不足</h3>
+            <p>9 项能力中盲测少于 5 项的模型，标注“数据不足，仅供参考”。它们参与排名，可用“只看盲测达标模型”开关隐藏。补充评测与盲测分数不完全可比。例外：首屏“综合第一”“国内第一”和各家旗舰榜只取盲测≥5/9的模型；国内对标按页面标注的范围匹配，DeepSeek-V4.1-Flash 单列参考。</p>
+          </section>
+          <section class="guide-section">
+            <h3>不支持图片的模型</h3>
+            <p>多模态一项按基线 50 分计，不是实测成绩。</p>
+          </section>
+          <section class="guide-section">
+            <h3>价格估算</h3>
+            <p>按 1 汉字 ≈ 1 Token、1 美元 = 7.2 元换算，实际费用因模型和汇率而异。</p>
+          </section>
+          <section class="guide-section">
+            <h3>更新时间</h3>
+            <p>资讯和价格约每 30 分钟同步；评分数据日期以页面标注为准。</p>
+          </section>
+        </div>
+        <div class="guide-footnote">
+          排名仅供参考，不代表实际使用体验。发现错误欢迎到
+          <a href="https://github.com/jack-520l/ai-model-radar/issues" target="_blank" rel="noopener noreferrer" class="text-link">GitHub 提 Issue ↗</a>。
+        </div>
+      </article>
+    </section>
   </main>
 
   <!-- 底部悬浮对比坞 -->
@@ -432,6 +482,8 @@
     <div class="container footer-inner">
       <span id="footerModeText">AI大模型雷达 · 免费公网公开版</span>
       <div class="footer-links">
+        <a href="#guide" class="text-link" id="btnFooterGuide" data-i18n="footer.guideLink">排名说明</a>
+        <span class="footer-sep">·</span>
         <button type="button" class="text-link" id="btnFooterMethodology" data-i18n="footer.methodologyLink">计分说明</button>
         <span class="footer-sep">·</span>
         <a href="#sources" class="text-link" id="btnFooterSources" data-i18n="footer.sourcesLink">采集与数据源</a>
@@ -439,7 +491,7 @@
     </div>
   </footer>
 
-  <script src="./i18n.js?v=20270102i"></script>
-  <script src="./app.js?v=20270102i"></script>
+  <script src="./i18n.js?v=20270102k"></script>
+  <script src="./app.js?v=20270102k"></script>
 </body>
 </html>
