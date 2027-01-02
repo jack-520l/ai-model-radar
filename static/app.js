@@ -120,6 +120,8 @@
       host_provider: "GitHub Pages + GitHub Actions 免费云端托管",
     },
     models: [],
+    mediaBoards: {},
+    activeMediaCat: "text_to_video",
     dimensions: [],
     features: [],
     presets: [],
@@ -459,6 +461,7 @@
     state.exportedAt = data.exported_at || state.exportedAt;
     state.publicInfo = data.public_info || state.publicInfo;
     state.models = (data.models || []).map(normalizeModelEvidence);
+    state.mediaBoards = data.media_boards || state.mediaBoards || {};
     state.dimensions = data.dimensions || [];
     state.features = data.features || [];
     state.presets = data.presets || [];
@@ -1512,11 +1515,21 @@
 
   function renderPresetsAndSliders() {
     const presetBar = $("#presetBar");
+    const mediaBtnHtml = `<button class="preset-btn ${state.activePresetId === "media" ? "active" : ""}" data-preset="media" title="${esc(t("media.presetTip"))}">${esc(t("media.presetBtn"))}</button>`;
     presetBar.innerHTML = state.presets
       .map((p) => `<button class="preset-btn ${state.activePresetId === p.id ? "active" : ""}" data-preset="${esc(p.id)}" title="${esc(pDesc(p))}">${esc(pName(p))}</button>`)
-      .join("");
+      .join("") + mediaBtnHtml;
     presetBar.querySelectorAll(".preset-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (btn.dataset.preset === "media") {
+          state.activePresetId = "media";
+          state.weightsExpanded = false;
+          $("#weightDrawer")?.classList.add("hidden");
+          if ($("#weightChevron")) $("#weightChevron").textContent = "▾";
+          renderPresetsAndSliders();
+          renderRankingTable();
+          return;
+        }
         const p = state.presets.find((x) => x.id === btn.dataset.preset);
         if (!p) return;
         state.activePresetId = p.id;
@@ -1583,7 +1596,169 @@
     }
   }
 
+  function renderMediaBoard() {
+    const sec = $("#mediaBoardSection");
+    const pillsEl = $("#mediaCatPills");
+    const metaEl = $("#mediaMetaLine");
+    const tbody = $("#mediaTableBody");
+    const mCards = $("#mediaMobileCards");
+    const emptyEl = $("#mediaEmpty");
+    if (!sec || !pillsEl || !tbody) return;
+
+    const order = ["text_to_video", "image_to_video", "text_to_image", "image_edit", "video_edit", "webdev"];
+    const boards = state.mediaBoards || {};
+    const availIds = order.filter((id) => boards[id]);
+    if (!availIds.length) {
+      tbody.innerHTML = "";
+      if (mCards) mCards.innerHTML = "";
+      emptyEl?.classList.remove("hidden");
+      return;
+    }
+    if (!boards[state.activeMediaCat]) state.activeMediaCat = availIds[0];
+
+    pillsEl.innerHTML = availIds
+      .map((id) => {
+        const b = boards[id];
+        const label = isEn() ? (b.name_en || b.name) : b.name;
+        const isAct = id === state.activeMediaCat;
+        return `<button type="button" class="media-cat-btn ${isAct ? "active" : ""}" role="tab" aria-selected="${isAct ? "true" : "false"}" data-media-cat="${esc(id)}">${esc(label)}</button>`;
+      })
+      .join("");
+    pillsEl.querySelectorAll("[data-media-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.activeMediaCat = btn.dataset.mediaCat;
+        renderMediaBoard();
+      });
+    });
+
+    const cur = boards[state.activeMediaCat];
+    const descTxt = isEn() ? (cur.desc_en || cur.desc || "") : (cur.desc || "");
+    const q = state.modelSearch.trim().toLowerCase();
+    let items = (cur.items || []).slice();
+
+    if (state.modelFilter === "open") items = items.filter((m) => m.is_open);
+    else if (state.modelFilter === "closed") items = items.filter((m) => !m.is_open);
+    else if (state.modelFilter === "domestic") items = items.filter((m) => m.region === "国内");
+    else if (state.modelFilter === "global") items = items.filter((m) => m.region === "海外");
+
+    if (q) {
+      items = items.filter(
+        (m) =>
+          String(m.name || "").toLowerCase().includes(q) ||
+          String(m.vendor || "").toLowerCase().includes(q) ||
+          String(m.vendor_en || "").toLowerCase().includes(q) ||
+          String(m.org_raw || "").toLowerCase().includes(q)
+      );
+    }
+
+    if (metaEl) {
+      metaEl.textContent = t("media.metaLine", {
+        desc: descTxt,
+        date: cur.publish_date || state.dataTimestamps.score_date || "—",
+        count: items.length,
+      });
+    }
+
+    if (!items.length) {
+      tbody.innerHTML = "";
+      if (mCards) mCards.innerHTML = "";
+      emptyEl?.classList.remove("hidden");
+      return;
+    }
+    emptyEl?.classList.add("hidden");
+
+    const allElos = (cur.items || []).map((x) => Number(x.elo)).filter(isNum);
+    const maxElo = allElos.length ? Math.max(...allElos) : 1600;
+    const minElo = allElos.length ? Math.min(...allElos) : 1000;
+    const span = Math.max(40, maxElo - minElo);
+
+    tbody.innerHTML = items
+      .map((m, idx) => {
+        const displayRank = idx + 1;
+        const badgeCls = displayRank === 1 ? "top1" : displayRank === 2 ? "top2" : displayRank === 3 ? "top3" : "";
+        const pct = Math.max(12, Math.min(100, 22 + ((Number(m.elo) - minElo) / span) * 78));
+        const vendorTxt = isEn() ? (m.vendor_en || m.vendor) : m.vendor;
+        const regionTxt = isEn() ? (m.region_en || m.region) : m.region;
+        const licTxt = m.is_open ? m.license : t("media.proprietary");
+        const hfUrl = buildHfVerifyUrl(cur.id, m.name);
+        return `<tr>
+          <td><span class="rank-badge ${badgeCls}">${displayRank}</span></td>
+          <td>
+            <div style="font-weight:700;color:var(--text);">${esc(m.name)}</div>
+            <div class="model-sub">
+              <span>${esc(vendorTxt)} · ${esc(regionTxt)}</span>
+              ${m.is_open ? `<span class="tag-open">${esc(t("ranking.tagOpen"))}</span>` : ""}
+            </div>
+          </td>
+          <td>
+            <div class="score-wrap">
+              <span class="score-num">${Math.round(Number(m.elo))}</span>
+              <div class="progress-track"><div class="progress-fill" style="width:${pct.toFixed(1)}%"></div></div>
+            </div>
+          </td>
+          <td>
+            <div class="primary-metric">${esc(t("ranking.votesCount", { votes: Number(m.votes || 0).toLocaleString() }))}</div>
+            <div class="sub-text">${esc(m.publish_date || cur.publish_date || "—")}</div>
+          </td>
+          <td style="text-align:right;">
+            <div class="sub-text" style="margin-bottom:3px;">${esc(licTxt)}</div>
+            <a class="text-link" href="${esc(hfUrl)}" target="_blank" rel="noopener noreferrer">${esc(t("media.verifyLink"))}</a>
+          </td>
+        </tr>`;
+      })
+      .join("");
+
+    if (mCards) {
+      mCards.innerHTML = items
+        .map((m, idx) => {
+          const displayRank = idx + 1;
+          const badgeCls = displayRank === 1 ? "top1" : displayRank === 2 ? "top2" : displayRank === 3 ? "top3" : "";
+          const vendorTxt = isEn() ? (m.vendor_en || m.vendor) : m.vendor;
+          const regionTxt = isEn() ? (m.region_en || m.region) : m.region;
+          const licTxt = m.is_open ? m.license : t("media.proprietary");
+          const hfUrl = buildHfVerifyUrl(cur.id, m.name);
+          return `<article class="m-rank-card">
+            <div class="m-rank-head">
+              <div class="m-rank-title-wrap">
+                <span class="rank-badge ${badgeCls}">${displayRank}</span>
+                <div class="m-rank-name-box">
+                  <div style="font-weight:700;font-size:14px;color:var(--text);word-break:break-word;">${esc(m.name)}</div>
+                  <div class="model-sub">
+                    <span>${esc(vendorTxt)} · ${esc(regionTxt)}</span>
+                    ${m.is_open ? `<span class="tag-open">${esc(t("ranking.tagOpen"))}</span>` : ""}
+                  </div>
+                </div>
+              </div>
+              <div class="m-rank-score-box">
+                <div class="m-rank-score-val">${Math.round(Number(m.elo))}</div>
+                <div class="m-rank-score-lbl">Elo</div>
+              </div>
+            </div>
+            <div class="m-rank-foot">
+              <span class="m-rank-elo">${esc(t("ranking.votesCount", { votes: Number(m.votes || 0).toLocaleString() }))} · ${esc(licTxt)}</span>
+              <a class="text-link" href="${esc(hfUrl)}" target="_blank" rel="noopener noreferrer">${esc(t("media.verifyLink"))}</a>
+            </div>
+          </article>`;
+        })
+        .join("");
+    }
+  }
+
   function renderRankingTable() {
+    const isMediaMode = state.activePresetId === "media";
+    $("#btnToggleWeights")?.classList.toggle("hidden", isMediaMode);
+    $("#chkOnlyQualified")?.closest(".qual-toggle")?.classList.toggle("hidden", isMediaMode);
+    $("#modelSortSelect")?.classList.toggle("hidden", isMediaMode);
+    $("#rankingTableWrap")?.classList.toggle("hidden", isMediaMode);
+    $("#rankingMobileCards")?.classList.toggle("hidden", isMediaMode);
+    $("#mediaBoardSection")?.classList.toggle("hidden", !isMediaMode);
+    if (isMediaMode) {
+      $("#rankChangeBar")?.classList.add("hidden");
+      $("#rankingEmpty")?.classList.add("hidden");
+      if (state.loadStatus === "ready") renderMediaBoard();
+      return;
+    }
+
     const tbody = $("#rankingTableBody");
     const mobileCards = $("#rankingMobileCards");
     const empty = $("#rankingEmpty");

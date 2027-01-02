@@ -178,6 +178,10 @@ class RadarV4Tests(unittest.TestCase):
             self.assertEqual(payload["settings"]["auto_interval_minutes"], 30)
             self.assertEqual(len(payload["models"]), 43)
             self.assertTrue(payload["public_info"]["public_url"].startswith("https://"))
+            mb = payload.get("media_boards") or {}
+            for req_cat in ("text_to_video", "image_to_video", "text_to_image", "image_edit", "video_edit", "webdev"):
+                self.assertIn(req_cat, mb, f"Missing media board {req_cat}")
+                self.assertTrue(len(mb[req_cat].get("items") or []) > 0, f"Empty media board {req_cat}")
 
         index_html = (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="./styles.css', index_html)

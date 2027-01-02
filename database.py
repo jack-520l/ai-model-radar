@@ -699,3 +699,30 @@ class RadarDB:
                 (str(val),),
             )
         return {"auto_interval_minutes": val}
+
+    def get_media_boards(self) -> dict[str, Any]:
+        from media_boards import load_default_media_boards
+
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT value FROM settings WHERE key = 'media_boards_json'").fetchone()
+        if row and row["value"]:
+            try:
+                loaded = json.loads(row["value"])
+                if isinstance(loaded, dict) and loaded:
+                    defaults = load_default_media_boards()
+                    for k, v in defaults.items():
+                        if k not in loaded or not (loaded[k] or {}).get("items"):
+                            loaded[k] = v
+                    return loaded
+            except Exception:
+                pass
+        return load_default_media_boards()
+
+    def save_media_boards(self, boards: dict[str, Any]) -> None:
+        if not isinstance(boards, dict) or not boards:
+            return
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('media_boards_json', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (json.dumps(boards, ensure_ascii=False),),
+            )

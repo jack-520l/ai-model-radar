@@ -63,6 +63,8 @@ def _preload_previous_snapshot(db: RadarDB, output_path: Path) -> None:
         if isinstance(snap.get("models"), list):
             for m in snap["models"]:
                 db.restore_model_snapshot(m)
+        if isinstance(snap.get("media_boards"), dict) and snap["media_boards"]:
+            db.save_media_boards(snap["media_boards"])
         if isinstance(snap.get("news"), list) and snap["news"]:
             cleaned_news = []
             for item in snap["news"]:
@@ -159,6 +161,7 @@ def export_static_snapshot(
             "host_provider": "GitHub Pages + GitHub Actions 免费云端托管",
         },
         "models": models_out,
+        "media_boards": db.get_media_boards(),
         "dimensions": enrich_dimensions_i18n(DIMENSIONS),
         "features": enrich_features_i18n(FEATURES),
         "presets": enrich_presets_i18n(PRESETS),

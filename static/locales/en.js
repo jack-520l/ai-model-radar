@@ -180,6 +180,17 @@ window.RADAR_LOCALES["en"] = {
   "ranking.customWeightName": "Custom Weights",
   "ranking.activeScoreLabel": "Score ({preset})",
 
+  "media.presetBtn": "Video & Image",
+  "media.presetTip": "Official LMArena Text-to-Video, Image-to-Video, Text-to-Image, Image Edit, Video Edit & Code-to-Image blind leaderboards",
+  "media.colModel": "Model & Vendor",
+  "media.colElo": "LMArena Blind Elo",
+  "media.colVotes": "Votes & Date",
+  "media.colVerify": "License & Verify",
+  "media.verifyLink": "HF Raw Data ↗",
+  "media.metaLine": "{desc} · Score date {date} · {count} models",
+  "media.empty": "No video or image models match the current filters.",
+  "media.proprietary": "Proprietary",
+
   "flagship.estimateNotice": "Estimated from site scores; real-world feel may vary.",
   "flagship.rulesLink": "Scoring & Matchup Rules",
   "flagship.vendorTitle": "Vendor Flagships",

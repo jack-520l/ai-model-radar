@@ -169,6 +169,7 @@ def make_handler(db: RadarDB, collector: AutoCollector, port: int):
                 self._send_json(
                     {
                         "models": models_out,
+                        "media_boards": db.get_media_boards(),
                         "dimensions": enrich_dimensions_i18n(DIMENSIONS),
                         "features": enrich_features_i18n(FEATURES),
                         "presets": enrich_presets_i18n(PRESETS),

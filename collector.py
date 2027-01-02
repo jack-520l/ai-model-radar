@@ -1143,6 +1143,20 @@ class AutoCollector:
                 added_new += 1
                 metrics_updated += 1
 
+        # 同步 6 个官方 LMArena 视频与图像盲测榜（文生视频 / 图生视频 / 文生图 / 图像编辑 / 视频编辑 / 代码生图）
+        try:
+            from media_boards import fetch_live_media_boards
+
+            existing_media = self.db.get_media_boards()
+            updated_media, media_ok = fetch_live_media_boards(
+                lambda u: fetch_with_429_retry(u, timeout=14, max_retries=2, base_delay=1.5),
+                existing=existing_media,
+            )
+            if media_ok > 0:
+                self.db.save_media_boards(updated_media)
+        except Exception:
+            pass
+
         top3 = [f"{r['model_name']} ({r['raw_val']})" for r in sorted_top[:3]]
         pub_date = sorted_top[0]["publish_date"] if sorted_top else datetime.now().strftime("%Y-%m-%d")
         items = []
