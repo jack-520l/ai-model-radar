@@ -686,11 +686,351 @@
     }
   }
 
+  const CAPABILITY_WEIGHTS = {
+    reasoning: 25,
+    coding: 25,
+    agent: 15,
+    multimodal: 15,
+    language: 10,
+  };
+  const CAPABILITY_DIMS = [
+    { key: "reasoning", short: "推理" },
+    { key: "coding", short: "编程" },
+    { key: "agent", short: "Agent" },
+    { key: "multimodal", short: "多模态" },
+    { key: "language", short: "语言" },
+  ];
+
+  function computeCapabilityScore(model) {
+    let total = 0;
+    let wSum = 0;
+    for (const [k, w] of Object.entries(CAPABILITY_WEIGHTS)) {
+      const v = model?.dimensions?.[k];
+      if (isNum(v)) {
+        total += Number(v) * w;
+        wSum += w;
+      }
+    }
+    return wSum > 0 ? total / wSum : null;
+  }
+
+  function renderFlagshipTab() {
+    const fTbody = $("#flagshipTableBody");
+    const fCards = $("#flagshipMobileCards");
+    const bTbody = $("#domesticBenchTableBody");
+    const bCards = $("#domesticBenchMobileCards");
+    if (!fTbody || !bTbody) return;
+
+    if (state.loadStatus !== "ready" || !state.models.length) {
+      const msg = state.loadStatus === "error" ? `加载失败：${esc(state.loadError)}` : "正在加载旗舰对比数据...";
+      fTbody.innerHTML = `<tr><td colspan="7" class="empty-state">${msg}</td></tr>`;
+      bTbody.innerHTML = `<tr><td colspan="5" class="empty-state">${msg}</td></tr>`;
+      if (fCards) fCards.innerHTML = `<div class="empty-state">${msg}</div>`;
+      if (bCards) bCards.innerHTML = `<div class="empty-state">${msg}</div>`;
+      return;
+    }
+
+    const defaultNorm = normalizeWeights(state.defaultWeights);
+    const enriched = state.models.map((m) => ({
+      ...m,
+      defaultScore: computeWeightedScore(m, defaultNorm),
+      capScore: computeCapabilityScore(m),
+    }));
+
+    // 1. 各家旗舰榜：按厂商分组
+    const byVendor = new Map();
+    enriched.forEach((m) => {
+      if (!byVendor.has(m.vendor)) byVendor.set(m.vendor, []);
+      byVendor.get(m.vendor).push(m);
+    });
+
+    const vendorFlagships = [];
+    const insuffVendors = [];
+    byVendor.forEach((list, vendor) => {
+      const ok = list.filter((m) => !isInsufficientData(m)).sort((a, b) => (b.defaultScore ?? -1) - (a.defaultScore ?? -1));
+      const bad = list.filter((m) => isInsufficientData(m)).sort((a, b) => (b.defaultScore ?? -1) - (a.defaultScore ?? -1));
+      if (ok.length) {
+        const best = ok[0];
+        const newerBad = bad.filter((b) => String(b.release_date || "") >= String(best.release_date || "") || (b.defaultScore ?? 0) > (best.defaultScore ?? 0));
+        vendorFlagships.push({ vendor, best, newerBad });
+      } else if (bad.length) {
+        insuffVendors.push({ vendor, best: bad[0], allBad: bad });
+      }
+    });
+
+    vendorFlagships.sort((a, b) => (b.best.defaultScore ?? -1) - (a.best.defaultScore ?? -1));
+    insuffVendors.sort((a, b) => (b.best.defaultScore ?? -1) - (a.best.defaultScore ?? -1));
+
+    const fmtPriceCell = (m) => {
+      const p = priceToCnyParts(m);
+      if (!p) return `<span class="muted-sm">暂无公开价</span>`;
+      return `<strong>入 ¥${p.inCny.toFixed(2)} / 出 ¥${p.outCny.toFixed(2)}</strong><div class="sub-text">$${m.input_price}/$${m.output_price} /M</div>`;
+    };
+
+    const fmtNewerNote = (newerBad) => {
+      if (!newerBad.length) return `<span class="muted-sm">—</span>`;
+      return newerBad
+        .map((b) => `<span class="ext-source-note">${esc(b.name)}</span><span class="muted-sm">（${b.verified_count}/9 盲测，数据不足）</span>`)
+        .join("<br/>");
+    };
+
+    const fDesktopRows = vendorFlagships.map(({ vendor, best, newerBad }, idx) => {
+      const rank = idx + 1;
+      const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
+      const blindTxt = best.verified_count === 9 ? "9/9 全盲测" : `${best.verified_count}/9 盲测`;
+      return `<tr>
+        <td><span class="rank-badge ${badgeCls}">${rank}</span></td>
+        <td><strong>${esc(vendor)}</strong><div class="sub-text">${esc(best.region)}</div></td>
+        <td><button class="model-name-btn" data-detail="${esc(best.id)}">${esc(best.name)}</button><div class="sub-text">${esc(best.license_name)}</div></td>
+        <td><strong class="score-num">${isNum(best.defaultScore) ? best.defaultScore.toFixed(1) : "—"}</strong></td>
+        <td><span class="badge ${best.verified_count === 9 ? "badge-live" : "badge-primary"}">${blindTxt}</span></td>
+        <td>${fmtPriceCell(best)}</td>
+        <td>${fmtNewerNote(newerBad)}</td>
+      </tr>`;
+    });
+
+    if (insuffVendors.length) {
+      fDesktopRows.push(
+        `<tr class="insufficient-divider-row"><td colspan="7"><strong>数据不足厂商 · 暂不参与正式旗舰排名（${insuffVendors.length} 家）</strong><div class="muted-sm" style="margin-top:2px;">旗下模型官方盲测覆盖均少于 ${MIN_BLIND_FOR_RANK}/9，暂不参与排名，不代表模型能力较弱。</div></td></tr>`
+      );
+      insuffVendors.forEach(({ vendor, best, allBad }) => {
+        const others = allBad.slice(1).map((x) => `${x.name} (${x.verified_count}/9)`).join("、");
+        fDesktopRows.push(`<tr>
+          <td><span class="rank-na-badge">数据不足</span></td>
+          <td><strong>${esc(vendor)}</strong><div class="sub-text">${esc(best.region)}</div></td>
+          <td><button class="model-name-btn" data-detail="${esc(best.id)}">${esc(best.name)}</button><div class="sub-text">${others ? `另含 ${esc(others)}` : esc(best.license_name)}</div></td>
+          <td><strong class="score-num">${isNum(best.defaultScore) ? best.defaultScore.toFixed(1) : "—"}</strong><div class="sub-text">参考分</div></td>
+          <td><span class="badge badge-warn">${best.verified_count}/9 盲测</span></td>
+          <td>${fmtPriceCell(best)}</td>
+          <td><span class="muted-sm">无 ≥${MIN_BLIND_FOR_RANK}/9 达标型号</span></td>
+        </tr>`);
+      });
+    }
+    fTbody.innerHTML = fDesktopRows.join("");
+
+    if (fCards) {
+      const fMobileParts = vendorFlagships.map(({ vendor, best, newerBad }, idx) => {
+        const rank = idx + 1;
+        const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
+        const p = priceToCnyParts(best);
+        const priceTxt = p ? `入 ¥${p.inCny.toFixed(2)} / 出 ¥${p.outCny.toFixed(2)}` : "暂无公开价";
+        return `<article class="m-rank-card">
+          <div class="m-rank-head">
+            <div class="m-rank-title-wrap">
+              <span class="rank-badge ${badgeCls}">${rank}</span>
+              <div class="m-rank-name-box">
+                <button class="model-name-btn" data-detail="${esc(best.id)}">${esc(best.name)}</button>
+                <div class="model-sub"><span>${esc(vendor)} · ${esc(best.region)}</span></div>
+              </div>
+            </div>
+            <div class="m-rank-score-box">
+              <div class="m-rank-score-val">${isNum(best.defaultScore) ? best.defaultScore.toFixed(1) : "—"}</div>
+              <div class="m-rank-score-lbl">综合得分</div>
+            </div>
+          </div>
+          <div class="m-rank-metrics">
+            <div class="m-metric-item"><div class="m-metric-label">输入 / 输出（每10万字）</div><div class="m-metric-val">${esc(priceTxt)}</div></div>
+            <div class="m-metric-item"><div class="m-metric-label">官方盲测覆盖</div><div class="m-metric-val">${best.verified_count}/9 项盲测</div></div>
+          </div>
+          ${newerBad.length ? `<div class="sub-text">更新但数据不足：${fmtNewerNote(newerBad)}</div>` : ""}
+        </article>`;
+      });
+
+      if (insuffVendors.length) {
+        fMobileParts.push(
+          `<div class="m-insufficient-divider"><strong>数据不足厂商（${insuffVendors.length} 家）</strong><div class="muted-sm">旗下模型盲测覆盖均少于 ${MIN_BLIND_FOR_RANK}/9，暂不参与排名，不代表模型能力较弱。</div></div>`
+        );
+        insuffVendors.forEach(({ vendor, best }) => {
+          const p = priceToCnyParts(best);
+          const priceTxt = p ? `入 ¥${p.inCny.toFixed(2)} / 出 ¥${p.outCny.toFixed(2)}` : "暂无公开价";
+          fMobileParts.push(`<article class="m-rank-card">
+            <div class="m-rank-head">
+              <div class="m-rank-title-wrap">
+                <span class="rank-na-badge">数据不足</span>
+                <div class="m-rank-name-box">
+                  <button class="model-name-btn" data-detail="${esc(best.id)}">${esc(best.name)}</button>
+                  <div class="model-sub"><span>${esc(vendor)} · ${esc(best.region)}</span></div>
+                </div>
+              </div>
+              <div class="m-rank-score-box">
+                <div class="m-rank-score-val">${isNum(best.defaultScore) ? best.defaultScore.toFixed(1) : "—"}</div>
+                <div class="m-rank-score-lbl">参考分</div>
+              </div>
+            </div>
+            <div class="m-rank-metrics">
+              <div class="m-metric-item"><div class="m-metric-label">输入 / 输出（每10万字）</div><div class="m-metric-val">${esc(priceTxt)}</div></div>
+              <div class="m-metric-item"><div class="m-metric-label">官方盲测覆盖</div><div class="m-metric-val">${best.verified_count}/9 项盲测</div></div>
+            </div>
+          </article>`);
+        });
+      }
+      fCards.innerHTML = fMobileParts.join("");
+    }
+
+    // 2. 国内对标表（不含价格能力分）：国内正式旗舰 + 单列 DeepSeek-V4.1-Flash（标注数据不足，仅供参考）
+    const globalOfficial = enriched.filter((m) => m.region === "海外" && !isInsufficientData(m) && isNum(m.capScore));
+    const domesticTargets = vendorFlagships
+      .filter((x) => x.best.region === "国内")
+      .map((x) => ({ model: x.best, isRefOnly: false }));
+
+    const dsFlash = enriched.find((m) => m.id === "deepseek-v4-1-flash");
+    if (dsFlash && !domesticTargets.some((x) => x.model.id === dsFlash.id)) {
+      domesticTargets.push({ model: dsFlash, isRefOnly: true });
+    }
+
+    const featNameMap = Object.fromEntries(state.features.map((f) => [f.key, f.name]));
+    const buildBreakdownHtml = (m) => {
+      const ev = m.evidence || {};
+      const liveItems = [];
+      const extItems = [];
+      BLIND_FEATURE_KEYS.forEach((k) => {
+        const fname = featNameMap[k] || k;
+        const e = ev[k];
+        if (e?.source === "live") liveItems.push(`${fname}（${e.board}）`);
+        else extItems.push(`${fname}（${e?.board || "补充基准"}）`);
+      });
+      return `<div class="bench-breakdown-box">
+        <div><strong>官方盲测（${liveItems.length}项）：</strong>${esc(liveItems.join("、") || "无")}</div>
+        <div><strong>补充评测（${extItems.length}项）：</strong>${esc(extItems.join("、") || "无")}</div>
+      </div>`;
+    };
+
+    const isTextOnly = (m) => !m.supports_vision || m.evidence?.dim_multimodal?.source === "unsupported";
+
+    const fmtDiffChips = (dm, gm) => {
+      const chips = CAPABILITY_DIMS.map((d) => {
+        const diff = Number(dm.dimensions[d.key] || 0) - Number(gm.dimensions[d.key] || 0);
+        const cls = diff > 0.05 ? "pos" : diff < -0.05 ? "neg" : "";
+        const isMajor = Math.abs(diff) > 8.0;
+        const sign = diff > 0 ? "+" : "";
+        return `<span class="dim-diff-chip ${cls} ${isMajor ? "major" : ""}" ${isMajor ? `title="该维度分差绝对值超过 8 分，能力结构不同"` : ""}>${esc(d.short)} ${sign}${diff.toFixed(1)}${isMajor ? " !" : ""}</span>`;
+      }).join("");
+      const textOnlyNote = isTextOnly(dm)
+        ? `<div class="sub-text" style="margin-top:4px;">多模态：不支持图像输入（按基线50分计）</div>`
+        : "";
+      return `<div class="dim-diff-list">${chips}</div>${textOnlyNote}`;
+    };
+
+    const benchEntries = domesticTargets.map(({ model: dm, isRefOnly }) => {
+      let bestG = null;
+      let minAbsDiff = Infinity;
+      globalOfficial.forEach((g) => {
+        const absD = Math.abs(dm.capScore - g.capScore);
+        if (absD < minAbsDiff) {
+          minAbsDiff = absD;
+          bestG = g;
+        }
+      });
+      const hasClose = Boolean(bestG && minAbsDiff <= 2.0);
+      const capDiff = bestG ? dm.capScore - bestG.capScore : null;
+      const hasMajorDimDiff = Boolean(
+        bestG && CAPABILITY_DIMS.some((d) => Math.abs(Number(dm.dimensions[d.key] || 0) - Number(bestG.dimensions[d.key] || 0)) > 8.0)
+      );
+      return { dm, isRefOnly, bestG, hasClose, capDiff, hasMajorDimDiff };
+    });
+
+    bTbody.innerHTML = benchEntries
+      .map(({ dm, isRefOnly, bestG, hasClose, capDiff, hasMajorDimDiff }) => {
+        const pD = priceToCnyParts(dm);
+        const dPriceTxt = pD ? `国内：入 ¥${pD.inCny.toFixed(2)} / 出 ¥${pD.outCny.toFixed(2)}` : "国内：暂无公开价";
+        const pG = bestG ? priceToCnyParts(bestG) : null;
+        const gPriceTxt = bestG
+          ? (pG ? `国外：入 ¥${pG.inCny.toFixed(2)} / 出 ¥${pG.outCny.toFixed(2)}` : "国外：暂无公开价")
+          : `<span class="muted-sm">无对标型号</span>`;
+
+        const matchBadges = [];
+        if (!hasClose && bestG) matchBadges.push(`<span class="badge badge-warn">有一定差距</span>`);
+        if (hasClose && hasMajorDimDiff) matchBadges.push(`<span class="badge badge-warn">总分接近，能力结构不同</span>`);
+        else if (!hasClose && hasMajorDimDiff) matchBadges.push(`<span class="badge badge-est">能力结构不同</span>`);
+
+        const matchCell = bestG
+          ? `<button class="model-name-btn" data-detail="${esc(bestG.id)}">${esc(bestG.name)}</button>
+             <div class="sub-text">${esc(bestG.vendor)} · 能力 ${bestG.capScore.toFixed(1)}（差 ${capDiff >= 0 ? "+" : ""}${capDiff.toFixed(1)}）</div>
+             ${matchBadges.length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${matchBadges.join("")}</div>` : ""}`
+          : `<span class="badge badge-est">暂无可对标模型</span>`;
+
+        const diffCell = bestG
+          ? fmtDiffChips(dm, bestG)
+          : `<span class="muted-sm">—</span>`;
+
+        const extraRow = isRefOnly
+          ? `<tr><td colspan="5" style="padding-top:0;border-top:none;">${buildBreakdownHtml(dm)}</td></tr>`
+          : "";
+
+        return `<tr>
+          <td>
+            <button class="model-name-btn" data-detail="${esc(dm.id)}">${esc(dm.name)}</button>
+            <div class="model-sub">
+              <span>${esc(dm.vendor)}</span>
+              ${isRefOnly ? `<span class="badge badge-warn">数据不足，仅供参考（${dm.verified_count}/9）</span>` : `<span class="badge">${dm.verified_count}/9 盲测</span>`}
+            </div>
+          </td>
+          <td><strong class="score-num">${isNum(dm.capScore) ? dm.capScore.toFixed(1) : "—"}</strong></td>
+          <td>${matchCell}</td>
+          <td>${diffCell}</td>
+          <td><div class="sub-text" style="color:var(--text);font-weight:600;">${dPriceTxt}</div><div class="sub-text">${gPriceTxt}</div></td>
+        </tr>${extraRow}`;
+      })
+      .join("");
+
+    if (bCards) {
+      bCards.innerHTML = benchEntries
+        .map(({ dm, isRefOnly, bestG, hasClose, capDiff, hasMajorDimDiff }) => {
+          const pD = priceToCnyParts(dm);
+          const dPriceTxt = pD ? `入 ¥${pD.inCny.toFixed(2)} / 出 ¥${pD.outCny.toFixed(2)}` : "暂无公开价";
+          const pG = bestG ? priceToCnyParts(bestG) : null;
+          const gPriceTxt = pG ? `入 ¥${pG.inCny.toFixed(2)} / 出 ¥${pG.outCny.toFixed(2)}` : "—";
+          const noteTags = [];
+          if (!hasClose && bestG) noteTags.push(`<span class="badge badge-warn">有一定差距</span>`);
+          if (hasClose && hasMajorDimDiff) noteTags.push(`<span class="badge badge-warn">总分接近，能力结构不同</span>`);
+          else if (!hasClose && hasMajorDimDiff) noteTags.push(`<span class="badge badge-est">能力结构不同</span>`);
+
+          return `<article class="m-rank-card">
+            <div class="m-rank-head">
+              <div class="m-rank-name-box">
+                <button class="model-name-btn" data-detail="${esc(dm.id)}">${esc(dm.name)}</button>
+                <div class="model-sub">
+                  <span>${esc(dm.vendor)}</span>
+                  ${isRefOnly ? `<span class="badge badge-warn">数据不足，仅供参考（${dm.verified_count}/9）</span>` : `<span class="badge">${dm.verified_count}/9 盲测</span>`}
+                </div>
+              </div>
+              <div class="m-rank-score-box">
+                <div class="m-rank-score-val">${isNum(dm.capScore) ? dm.capScore.toFixed(1) : "—"}</div>
+                <div class="m-rank-score-lbl">能力分</div>
+              </div>
+            </div>
+            <div class="m-rank-metrics">
+              <div class="m-metric-item">
+                <div class="m-metric-label">最接近国外正式榜</div>
+                <div class="m-metric-val">${bestG ? `${esc(bestG.name)} (${bestG.capScore.toFixed(1)}, 差 ${capDiff >= 0 ? "+" : ""}${capDiff.toFixed(1)})` : "暂无可对标模型"}</div>
+                ${noteTags.length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${noteTags.join("")}</div>` : ""}
+              </div>
+              <div class="m-metric-item">
+                <div class="m-metric-label">价格对比（每10万字）</div>
+                <div class="m-metric-val">国内 ${esc(dPriceTxt)}${bestG ? `<br/>国外 ${esc(gPriceTxt)}` : ""}</div>
+              </div>
+            </div>
+            ${bestG ? `<div><div class="m-metric-label" style="margin-bottom:4px;">各维度分差（国内 − 国外，标 ! 为分差 &gt; 8 分）</div>${fmtDiffChips(dm, bestG)}</div>` : ""}
+            ${isRefOnly ? buildBreakdownHtml(dm) : ""}
+          </article>`;
+        })
+        .join("");
+    }
+
+    [fTbody, fCards, bTbody, bCards].forEach((container) => {
+      if (!container) return;
+      container.querySelectorAll("[data-detail]").forEach((el) => {
+        el.addEventListener("click", () => openModelDrawer(el.dataset.detail));
+      });
+    });
+  }
+
   function renderAll() {
     renderSyncBanner();
     renderSummaryStrip();
     renderPresetsAndSliders();
     renderRankingTable();
+    renderFlagshipTab();
     renderNewsFilters();
     renderNewsTab();
     renderCompareTab();
@@ -1045,7 +1385,7 @@
       return `<span class="badge badge-live">官方盲测 · ${esc(ev.board)} ${esc(ev.detail)}${esc(variantTxt)}</span>`;
     }
     if (ev.source === "unsupported") {
-      return `<span class="badge badge-est">无官方视觉盲测 · ${esc(ev.board)}：${esc(ev.detail)}</span>`;
+      return `<span class="badge badge-est">不支持图像输入（按基线50分计）</span>`;
     }
     return `<span class="badge badge-warn">无官方盲测数据 · 采用 ${esc(ev.board)}（${esc(ev.detail)}）</span>`;
   }
@@ -1810,6 +2150,7 @@
     $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tab}`));
     renderCompareDock();
+    if (tab === "flagship") renderFlagshipTab();
     if (tab === "compare") renderCompareTab();
     if (tab === "news") renderNewsTab();
     if (tab === "sources") renderSourcesTab();

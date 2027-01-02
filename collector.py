@@ -387,7 +387,7 @@ def synthesize_model_scores(
         evidence["vision_pdf"] = {
             "source": "unsupported",
             "board": "OpenRouter 模态核验",
-            "detail": "纯文本架构（无视觉输入模态，按基线 50 分参评）",
+            "detail": "不支持图像输入（按基线50分计）",
         }
     else:
         apply_fallback("vision_pdf")

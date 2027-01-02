@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI大模型雷达 · 实时盲测榜单与动向</title>
-  <link rel="stylesheet" href="./styles.css?v=20270102b" />
+  <link rel="stylesheet" href="./styles.css?v=20270102c" />
 </head>
 <body>
   <!-- 极简顶部导航 -->
@@ -36,6 +36,7 @@
 
       <nav class="nav-tabs" aria-label="主功能导航">
         <button class="nav-tab active" data-tab="ranking">实时排行榜</button>
+        <button class="nav-tab" data-tab="flagship">旗舰对比</button>
         <button class="nav-tab" data-tab="compare">模型对比</button>
         <button class="nav-tab" data-tab="news">全网动向</button>
         <button class="nav-tab" data-tab="sources">采集与数据源</button>
@@ -125,6 +126,64 @@
         </div>
         <div class="mobile-rank-cards" id="rankingMobileCards"></div>
         <div class="empty-state hidden" id="rankingEmpty">没有匹配当前筛选条件的模型。</div>
+      </div>
+    </section>
+
+    <!-- 页签 1.5：旗舰对比（各家旗舰榜 + 国内对标表） -->
+    <section class="tab-panel" id="panel-flagship">
+      <div class="evidence-box flagship-disclaimer">
+        <strong>说明：按本站评分估算，不代表实际体验等同。</strong>
+        <span class="muted-sm">各家旗舰榜取各厂商正式榜（盲测覆盖 ≥ 5/9）中综合得分最高的一款；国内对标表按不含价格的 5 维能力分（推理 25、编程 25、Agent 15、多模态 15、语言 10 归一化至 100）匹配国外正式榜最接近模型，差距超过 2 分标为「有一定差距」，任一维度分差绝对值超过 8 分标注「总分接近，能力结构不同」并突出显示。</span>
+      </div>
+
+      <div class="card board-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">各家旗舰榜</h2>
+            <p class="card-desc">每个厂商仅取正式榜（盲测覆盖 ≥ 5/9）中综合得分最高的一款；无达标模型的厂商列入下方「数据不足」，有更新但数据不足的型号另行注明。</p>
+          </div>
+        </div>
+        <div class="table-wrap" id="flagshipTableWrap">
+          <table class="rank-table">
+            <thead>
+              <tr>
+                <th style="width: 72px;">排名</th>
+                <th style="width: 120px;">厂商</th>
+                <th>正式代表旗舰</th>
+                <th style="width: 130px;">综合得分</th>
+                <th style="width: 115px;">盲测覆盖</th>
+                <th style="width: 195px;">输入 / 输出（每10万字）</th>
+                <th style="width: 220px;">更新型号备注</th>
+              </tr>
+            </thead>
+            <tbody id="flagshipTableBody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-flagship-cards" id="flagshipMobileCards"></div>
+      </div>
+
+      <div class="card board-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">国内对标表（不含价格能力分）</h2>
+            <p class="card-desc">按推理 25、编程 25、Agent 15、多模态 15、语言 10 归一化计算能力分，匹配国外正式榜最接近模型（总分差 &gt; 2 分标为「有一定差距」；任一维度分差 &gt; 8 分突出显示并标注「总分接近，能力结构不同」）。另单列 DeepSeek-V4.1-Flash 供参考。</p>
+          </div>
+        </div>
+        <div class="table-wrap" id="domesticBenchTableWrap">
+          <table class="rank-table bench-table">
+            <thead>
+              <tr>
+                <th style="width: 195px;">国内模型</th>
+                <th style="width: 90px;">能力分</th>
+                <th style="width: 185px;">最接近国外正式榜</th>
+                <th>各维度分差（国内 − 国外）</th>
+                <th style="width: 210px;">两者价格（每10万字估算）</th>
+              </tr>
+            </thead>
+            <tbody id="domesticBenchTableBody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-flagship-cards" id="domesticBenchMobileCards"></div>
       </div>
     </section>
 
@@ -368,6 +427,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=20270102b"></script>
+  <script src="./app.js?v=20270102c"></script>
 </body>
 </html>
