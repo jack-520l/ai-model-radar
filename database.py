@@ -701,7 +701,7 @@ class RadarDB:
         return {"auto_interval_minutes": val}
 
     def get_media_boards(self) -> dict[str, Any]:
-        from media_boards import load_default_media_boards
+        from media_boards import load_default_media_boards, sanitize_media_boards
 
         with self._lock, self._connect() as conn:
             row = conn.execute("SELECT value FROM settings WHERE key = 'media_boards_json'").fetchone()
@@ -709,14 +709,10 @@ class RadarDB:
             try:
                 loaded = json.loads(row["value"])
                 if isinstance(loaded, dict) and loaded:
-                    defaults = load_default_media_boards()
-                    for k, v in defaults.items():
-                        if k not in loaded or not (loaded[k] or {}).get("items"):
-                            loaded[k] = v
-                    return loaded
+                    return sanitize_media_boards(loaded)
             except Exception:
                 pass
-        return load_default_media_boards()
+        return sanitize_media_boards(load_default_media_boards())
 
     def save_media_boards(self, boards: dict[str, Any]) -> None:
         if not isinstance(boards, dict) or not boards:

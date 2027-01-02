@@ -49,7 +49,7 @@ MEDIA_BOARD_CONFIGS: list[tuple[str, str, str, str, str]] = [
 
 DOMESTIC_ORGS = {
     "bytedance", "alibaba", "aorizon", "kling", "minimax", "tencent", "baidu",
-    "zhipu", "z.ai", "z-ai", "stepfun", "skyreel", "skywork", "shengshu",
+    "zhipu", "z.ai", "z-ai", "zai", "stepfun", "skyreel", "skywork", "shengshu",
     "vidu", "kuaishou", "pixverse", "aisphere", "sensetime", "deepseek",
     "moonshot", "meituan", "hailuo", "jimeng", "dreamina", "wan", "xiaomi",
     "hidream",
@@ -88,6 +88,7 @@ ORG_DISPLAY: dict[str, tuple[str, str]] = {
     "zhipu": ("智谱 AI", "Zhipu AI"),
     "z.ai": ("智谱 AI", "Zhipu AI"),
     "z-ai": ("智谱 AI", "Zhipu AI"),
+    "zai": ("智谱 AI", "Zhipu AI"),
     "deepseek": ("DeepSeek", "DeepSeek"),
     "moonshot": ("月之暗面 Kimi", "Moonshot AI"),
     "xiaomi": ("小米", "Xiaomi"),
@@ -99,6 +100,40 @@ ORG_DISPLAY: dict[str, tuple[str, str]] = {
     "lightricks": ("Lightricks", "Lightricks"),
     "krea": ("Krea", "Krea"),
 }
+
+
+def sanitize_media_boards(raw_boards: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """过滤掉已下线子榜（如 webdev），并对历史快照中的厂商名与地区归属统一重新映射。"""
+    defaults = load_default_media_boards()
+    out: dict[str, dict[str, Any]] = {}
+    for cfg, zh, en, desc_zh, desc_en in MEDIA_BOARD_CONFIGS:
+        src = raw_boards.get(cfg) if isinstance(raw_boards, dict) and isinstance(raw_boards.get(cfg), dict) else None
+        base = src if (src and src.get("items")) else defaults[cfg]
+        norm_items: list[dict[str, Any]] = []
+        for it in base.get("items") or []:
+            org_raw = str(it.get("org_raw") or "Unknown").strip()
+            org_low = org_raw.lower()
+            zh_org, en_org = ORG_DISPLAY.get(org_low, (it.get("vendor") or org_raw, it.get("vendor_en") or org_raw))
+            region = "国内" if org_low in DOMESTIC_ORGS else "海外"
+            norm_items.append({
+                **it,
+                "vendor": zh_org,
+                "vendor_en": en_org,
+                "region": region,
+                "region_en": "China" if region == "国内" else "International",
+            })
+        out[cfg] = {
+            "id": cfg,
+            "name": zh,
+            "name_en": en,
+            "desc": desc_zh,
+            "desc_en": desc_en,
+            "publish_date": str(base.get("publish_date") or defaults[cfg]["publish_date"] or ""),
+            "count": len(norm_items),
+            "is_top_capped": bool(base.get("is_top_capped", len(norm_items) >= 30)),
+            "items": norm_items,
+        }
+    return out
 
 
 def load_default_media_boards() -> dict[str, dict[str, Any]]:
