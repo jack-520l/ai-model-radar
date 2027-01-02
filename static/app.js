@@ -2145,9 +2145,22 @@
       : `<div class="muted-sm">暂无记录</div>`;
   }
 
+  function updateNavFade() {
+    const nav = $(".nav-tabs");
+    if (!nav) return;
+    const atEnd = nav.scrollWidth <= nav.clientWidth + 2 || nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 4;
+    nav.classList.toggle("scrolled-end", atEnd);
+  }
+
   function switchTab(tab) {
     state.activeTab = tab;
-    $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    $$(".nav-tab").forEach((b) => {
+      const isAct = b.dataset.tab === tab;
+      b.classList.toggle("active", isAct);
+      if (isAct && isMobileViewport() && b.scrollIntoView) {
+        b.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      }
+    });
     $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tab}`));
     renderCompareDock();
     if (tab === "flagship") renderFlagshipTab();
@@ -2155,9 +2168,16 @@
     if (tab === "news") renderNewsTab();
     if (tab === "sources") renderSourcesTab();
     window.scrollTo({ top: 0, behavior: "smooth" });
+    setTimeout(updateNavFade, 220);
   }
 
   function bindEvents() {
+    const navEl = $(".nav-tabs");
+    if (navEl) {
+      navEl.addEventListener("scroll", updateNavFade, { passive: true });
+      window.addEventListener("resize", updateNavFade, { passive: true });
+      setTimeout(updateNavFade, 100);
+    }
     $$(".nav-tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
     $("#latestHeadlineLink").addEventListener("click", (e) => { e.preventDefault(); switchTab("news"); });
     $("#btnCollectNow").addEventListener("click", triggerCollectNow);

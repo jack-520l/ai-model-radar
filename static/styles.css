@@ -991,6 +991,11 @@ a {
   line-height: 1.6;
 }
 
+#panel-flagship .board-card > .card-header {
+  padding: 18px 22px 0;
+  margin-bottom: 14px;
+}
+
 .dim-diff-list {
   display: flex;
   flex-wrap: wrap;
@@ -1723,14 +1728,23 @@ a {
     top: 0;
     z-index: 40;
     width: 100%;
-    padding: 8px 12px;
-    gap: 4px;
+    padding: 8px 26px 8px 12px;
+    gap: 6px;
     background: color-mix(in srgb, var(--surface) 95%, transparent);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--border);
+    flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  }
+
+  .nav-tabs.scrolled-end {
+    padding-right: 12px;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
   .nav-tabs::-webkit-scrollbar {
@@ -1738,11 +1752,16 @@ a {
   }
 
   .nav-tab {
-    flex: 1 0 auto;
+    flex: 0 0 auto;
     text-align: center;
-    padding: 6px 10px;
+    padding: 6px 11px;
     font-size: 13px;
     white-space: nowrap;
+  }
+
+  #panel-flagship .board-card > .card-header {
+    padding: 14px 12px 0;
+    margin-bottom: 4px;
   }
 
   /* 页面容器与防横向溢出 */
