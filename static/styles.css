@@ -1292,8 +1292,9 @@ a {
 .compare-table td {
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
-  border-right: 1px solid var(--border);
+  border-right: none;
   text-align: left;
+  font-variant-numeric: tabular-nums;
 }
 
 .compare-table th:last-child,
@@ -1302,7 +1303,7 @@ a {
 }
 
 .compare-table thead th {
-  background: var(--surface-hover);
+  background: var(--surface-alt);
   font-size: 13px;
 }
 
@@ -1365,14 +1366,15 @@ a {
   flex-direction: column;
   gap: 7px;
   padding: 14px 16px;
-  border-radius: var(--radius-md);
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
-  transition: border-color 0.15s;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid transparent;
+  transition: border-color 0.15s, background 0.15s;
 }
 
 .news-card:hover {
   border-color: var(--primary);
+  background: var(--surface-hover);
 }
 
 .news-card-top,
@@ -1437,8 +1439,8 @@ a {
 }
 
 .sync-summary-box {
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  border: none;
   border-radius: 10px;
   padding: 12px 14px;
   font-size: 12.5px;
@@ -1446,6 +1448,7 @@ a {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .source-form {
@@ -1543,9 +1546,10 @@ a {
   gap: 10px;
   padding: 8px 11px;
   border-radius: 8px;
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  border: none;
   font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
   flex-wrap: wrap;
 }
 
@@ -2265,9 +2269,9 @@ body.theme-dark .cap-block-cell.unsup {
 
 .guide-section {
   padding: 13px 16px;
-  border-radius: 11px;
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: none;
 }
 
 .guide-section h3 {
@@ -2336,8 +2340,8 @@ body.theme-dark .cap-block-cell.unsup {
   gap: 10px;
   padding: 12px 14px;
   border-radius: 10px;
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  border: none;
 }
 
 .picker-q-row {
@@ -2375,9 +2379,9 @@ body.theme-dark .cap-block-cell.unsup {
 }
 
 .picker-card {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-hover);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--surface-alt);
   padding: 14px 15px;
   display: flex;
   flex-direction: column;
@@ -2431,7 +2435,8 @@ body.theme-dark .cap-block-cell.unsup {
   padding: 6px 9px;
   border-radius: 8px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .picker-card-notes {

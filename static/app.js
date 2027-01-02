@@ -1,6 +1,6 @@
 /* AI大模型雷达 V5.1 — 9 项盲测精准溯源、双价 10 万字换算、三态加载与公网/本地双模式 */
 (() => {
-  const COMPARE_COLORS = ["#2563eb", "#0d9488", "#d97706", "#db2777"];
+  const COMPARE_COLORS = ["#2ab5ad", "#e59a1a", "#5b8def", "#e05692"];
   const USD_TO_CNY = 7.2;
   const TOKENS_PER_100K_CHARS_M = 0.1; // 1 汉字 ≈ 1 Token，即 10 万字 ≈ 0.1M Token
   const MIN_BLIND_FOR_RANK = 5; // 正式名次最低盲测覆盖门槛：少于 5/9 项标记“数据不足”并排在榜单下方
