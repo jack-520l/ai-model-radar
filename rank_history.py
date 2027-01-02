@@ -13,7 +13,7 @@ from seed_data import DIMENSIONS, PRESETS
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_HISTORY_DIR = BASE_DIR / "history" / "snapshots"
-RANKING_RULE_VERSION = "2027-01-02-unified43-v1"
+RANKING_RULE_VERSION = "2027-01-02-value-priced-v2"
 RETENTION_DAYS = 90
 
 _DATE_FILE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.json$")
@@ -60,6 +60,11 @@ def build_ranking_snapshot(
         weights = preset.get("weights") or {}
         scored: list[tuple[float, str]] = []
         for m in models:
+            if pid == "value" and ("input_price" in m or "output_price" in m):
+                in_p = m.get("input_price")
+                out_p = m.get("output_price")
+                if not in_p and not out_p:
+                    continue
             mid = str(m["id"])
             sc = _compute_weighted_score(m, weights)
             scored.append((float(sc) if sc is not None else float("-inf"), mid))

@@ -435,7 +435,7 @@ def synthesize_model_scores(
     # 10. API 成本友好度（独立标记为 api_price，不计入官方盲测覆盖项数，分值算法不变）
     in_p = model.get("input_price")
     out_p = model.get("output_price")
-    if model.get("openrouter_matched_id") and in_p is not None and out_p is not None:
+    if not model.get("lock_official_price") and model.get("openrouter_matched_id") and in_p is not None and out_p is not None:
         features["speed_cost"] = compute_cost_score(float(in_p), float(out_p))
         evidence["speed_cost"] = {
             "source": "api_price",
@@ -445,7 +445,7 @@ def synthesize_model_scores(
         }
     elif in_p is not None and out_p is not None:
         features["speed_cost"] = compute_cost_score(float(in_p), float(out_p))
-        psrc = model.get("price_source") or "厂商官方云平台公开定价"
+        psrc = model.get("price_source") or "厂商官网价"
         evidence["speed_cost"] = {
             "source": "api_price",
             "board": psrc,
@@ -453,7 +453,7 @@ def synthesize_model_scores(
         }
     else:
         features["speed_cost"] = 72.0
-        evidence["speed_cost"] = _fmt_ev_external("行业中位成本基线", "暂无公开 API 单价，按中位成本参与综合排名")
+        evidence["speed_cost"] = _fmt_ev_external("默认基线（价格未公开）", "价格未公开，其他榜单按默认值 72.0 分计，不参与高性价比榜排名")
 
     # 合成 6 大核心维度（全数非空，且精确传递盲测 vs 补充测试标签）
     dimensions: dict[str, float] = {}
@@ -906,6 +906,8 @@ class AutoCollector:
         local_models = self.db.get_all_models()
         metrics_updated = 0
         for lm in local_models:
+            if lm.get("lock_official_price"):
+                continue
             matched_rm = None
             matched_id = ""
             for cand in lm.get("openrouter_ids", []):

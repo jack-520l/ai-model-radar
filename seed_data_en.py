@@ -254,15 +254,17 @@ MODELS_EN: dict[str, dict[str, Any]] = {
     },
     "kimi-k3": {
         "name_en": "Kimi K3",
+        "price_source_en": "Official Vendor Price",
         "tagline_en": "Long-context flagship backed by 54,000 blind votes, leading Chinese models overall.",
-        "pros_en": ["Full 9/9 LMArena blind coverage, ultra-low input price, top-30 in Overall/Docs/Vision"],
-        "cons_en": ["Output token price is relatively high"],
+        "pros_en": ["Full 9/9 LMArena blind coverage, top-30 in Overall/Docs/Vision"],
+        "cons_en": ["Official standard pricing ($3/$15) is higher than newer K3.1 Pro"],
         "best_for_en": "Heavy-input document analysis, long-context research, and PDF comprehension",
     },
     "kimi-k3-1-pro": {
         "name_en": "Kimi K3.1 Pro",
+        "price_source_en": "Official Vendor Price",
         "tagline_en": "Upgraded Kimi Pro hitting GPQA 94.2% and MMMU-Pro 86.9%.",
-        "pros_en": ["Output price cut in half vs K3, backed by 8/9 LMArena blind boards + strong MMMU-Pro"],
+        "pros_en": ["Official price cut by a third vs K3 ($2/$10), backed by 8/9 LMArena blind boards + strong MMMU-Pro"],
         "cons_en": ["Smaller-language translation ranks average"],
         "best_for_en": "High-value STEM reasoning, coding, long-context analysis, and Chinese flagship tasks",
     },
@@ -549,7 +551,11 @@ def _translate_board_name(board: str) -> str:
         ("火山引擎官方定价（约 ¥6 / ¥30 每百万 Token）", "Volcengine Official Pricing"),
         ("百度千帆 / LiteLLM 公开网关定价", "Baidu Qianfan / Public Gateway Pricing"),
         ("xAI 官方 API 标准定价", "xAI Official API Pricing"),
-        ("Microsoft AI 预览版（暂未公布公开 API 标准价）", "Microsoft AI Preview (pricing TBA)"),
+        ("厂商官网价", "Official Vendor Price"),
+        ("价格未公开", "Price Unlisted"),
+        ("默认基线（价格未公开）", "Default 72.0 Baseline (Price Unlisted)"),
+        ("行业中位成本基线", "Default 72.0 Cost Baseline"),
+        ("Microsoft AI 预览版（暂未公布公开 API 标准价）", "Price Unlisted"),
     ]
     for zh, en in replacements:
         out = out.replace(zh, en)
@@ -595,6 +601,8 @@ def _translate_evidence_detail(source: str, detail: str, board_en: str, matched_
             out = re.sub(r"\s+", " ", out).strip()
         return out or (f"{board_en} ({matched_variant})" if matched_variant else board_en)
     # external_bench
+    if "默认值 72.0" in detail or "价格未公开" in detail or "暂无公开 API 单价" in detail:
+        return "Price unlisted; uses default 72.0 baseline in general boards (excluded from Best Value ranking)"
     if not has_cjk(detail):
         return detail or board_en
     # Extract percentage/numeric highlights if present, otherwise use clean board_en label

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 import threading
 import time
@@ -31,6 +32,18 @@ FEATURE_KEYS = (
 )
 # 9 项能力评测项（剔除价格项 speed_cost），用于准确统计官方盲测覆盖项数 x/9
 BLIND_FEATURE_KEYS = tuple(k for k in FEATURE_KEYS if k != "speed_cost")
+
+LOCKED_OFFICIAL_PRICE_MODELS: dict[str, dict[str, Any]] = {
+    m["id"]: m for m in INITIAL_MODELS if m.get("lock_official_price")
+}
+
+
+def _calc_locked_cost_score(in_price: float, out_price: float) -> float:
+    blended = max(0.0, float(in_price) * 0.75 + float(out_price) * 0.25)
+    if blended <= 0.06:
+        return 99.0
+    raw = 99.0 - 17.5 * math.log10(blended / 0.06)
+    return round(max(52.0, min(99.0, raw)), 1)
 
 
 def utc_now_iso() -> str:
@@ -287,6 +300,86 @@ class RadarDB:
                 "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
                 ("auto_interval_minutes", "15"),
             )
+            self._enforce_price_policies(conn)
+
+    def _enforce_price_policies(self, conn: sqlite3.Connection) -> None:
+        """强制锁定指定模型的厂商官网价（不被快照或 OpenRouter 覆盖），并统一未公开价格模型的默认分说明。"""
+        for mid, sm in LOCKED_OFFICIAL_PRICE_MODELS.items():
+            row = conn.execute(
+                "SELECT dimensions_json, features_json, evidence_json FROM models WHERE id = ?",
+                (mid,),
+            ).fetchone()
+            if not row:
+                continue
+            in_p = float(sm["input_price"])
+            out_p = float(sm["output_price"])
+            psrc = sm.get("price_source") or "厂商官网价"
+            cs = _calc_locked_cost_score(in_p, out_p)
+            dims = json.loads(row["dimensions_json"] or "{}")
+            feats = json.loads(row["features_json"] or "{}")
+            ev = json.loads(row["evidence_json"] or "{}")
+            if any(v is not None for v in dims.values()):
+                dims["efficiency"] = cs
+                feats["speed_cost"] = cs
+            ev_entry = {
+                "source": "api_price",
+                "board": psrc,
+                "detail": f"输入 ${in_p:.2f}/M · 输出 ${out_p:.2f}/M",
+            }
+            ev["dim_efficiency"] = ev_entry
+            ev["speed_cost"] = ev_entry
+            conn.execute(
+                """
+                UPDATE models
+                SET input_price = ?, output_price = ?, price_source = ?, openrouter_matched_id = '',
+                    pros_json = ?, cons_json = ?,
+                    dimensions_json = ?, features_json = ?, evidence_json = ?
+                WHERE id = ?
+                """,
+                (
+                    in_p,
+                    out_p,
+                    psrc,
+                    json.dumps(sm["pros"], ensure_ascii=False),
+                    json.dumps(sm["cons"], ensure_ascii=False),
+                    json.dumps(dims, ensure_ascii=False),
+                    json.dumps(feats, ensure_ascii=False),
+                    json.dumps(ev, ensure_ascii=False),
+                    mid,
+                ),
+            )
+
+        unpriced_rows = conn.execute(
+            "SELECT id, dimensions_json, features_json, evidence_json FROM models WHERE input_price IS NULL AND output_price IS NULL"
+        ).fetchall()
+        for urow in unpriced_rows:
+            dims = json.loads(urow["dimensions_json"] or "{}")
+            feats = json.loads(urow["features_json"] or "{}")
+            ev = json.loads(urow["evidence_json"] or "{}")
+            if any(v is not None for v in dims.values()):
+                dims["efficiency"] = 72.0
+                feats["speed_cost"] = 72.0
+            ev_def = {
+                "source": "external_bench",
+                "board": "默认基线（价格未公开）",
+                "detail": "价格未公开，其他榜单按默认值 72.0 分计，不参与高性价比榜排名",
+            }
+            ev["dim_efficiency"] = ev_def
+            ev["speed_cost"] = ev_def
+            conn.execute(
+                """
+                UPDATE models
+                SET price_source = '价格未公开', openrouter_matched_id = '',
+                    dimensions_json = ?, features_json = ?, evidence_json = ?
+                WHERE id = ?
+                """,
+                (
+                    json.dumps(dims, ensure_ascii=False),
+                    json.dumps(feats, ensure_ascii=False),
+                    json.dumps(ev, ensure_ascii=False),
+                    urow["id"],
+                ),
+            )
 
     def _row_to_model(self, row: sqlite3.Row) -> dict[str, Any]:
         return {
@@ -301,6 +394,7 @@ class RadarDB:
             "input_price": row["input_price"],
             "output_price": row["output_price"],
             "price_source": row["price_source"],
+            "lock_official_price": bool(row["id"] in LOCKED_OFFICIAL_PRICE_MODELS),
             "supports_vision": bool(row["supports_vision"]),
             "arena_elo": row["arena_elo"],
             "arena_votes": row["arena_votes"],
@@ -340,6 +434,8 @@ class RadarDB:
         cost_score: float,
         supports_vision: bool | None = None,
     ) -> bool:
+        if model_id in LOCKED_OFFICIAL_PRICE_MODELS:
+            return False
         with self._lock, self._connect() as conn:
             row = conn.execute(
                 "SELECT dimensions_json, features_json, evidence_json FROM models WHERE id = ?",
@@ -500,6 +596,7 @@ class RadarDB:
                     mid,
                 ),
             )
+            self._enforce_price_policies(conn)
             return cur.rowcount > 0
 
     def upsert_discovered_model(self, model: dict[str, Any]) -> bool:

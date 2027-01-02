@@ -152,6 +152,34 @@ class RadarV4Tests(unittest.TestCase):
             self.assertAlmostEqual(models["dola-seed-2-0-pro"]["input_price"], 0.44, places=2)
             self.assertIn("火山引擎", models["dola-seed-2-0-pro"]["price_source"])
 
+            # Kimi K3 ($3/$15) 与 Kimi K3.1 Pro ($2/$10) 锁定厂商官网价，OpenRouter 同步不得覆盖
+            fake_kimi_payload = {
+                "data": [
+                    {"id": "moonshotai/kimi-k3", "name": "Kimi K3", "context_length": 1048576, "pricing": {"prompt": "0.000000192", "completion": "0.0000159"}, "created": 102},
+                    {"id": "moonshotai/kimi-k3.1-pro", "name": "Kimi K3.1 Pro", "context_length": 1048576, "pricing": {"prompt": "0.0000003", "completion": "0.000008"}, "created": 103},
+                ]
+            }
+            mock_resp.json.return_value = fake_kimi_payload
+            with patch("collector.requests.get", return_value=mock_resp):
+                _, updated_kimi = collector.fetch_openrouter_models("https://openrouter.ai/api/v1/models", "OpenRouter")
+            self.assertEqual(updated_kimi, 0)
+            models_after = {m["id"]: m for m in db.get_all_models()}
+            self.assertEqual(models_after["kimi-k3"]["input_price"], 3.0)
+            self.assertEqual(models_after["kimi-k3"]["output_price"], 15.0)
+            self.assertEqual(models_after["kimi-k3"]["price_source"], "厂商官网价")
+            self.assertEqual(models_after["kimi-k3-1-pro"]["input_price"], 2.0)
+            self.assertEqual(models_after["kimi-k3-1-pro"]["output_price"], 10.0)
+            self.assertEqual(models_after["kimi-k3-1-pro"]["price_source"], "厂商官网价")
+
+            # MAI-Code-2.1 标记“价格未公开”，其他榜单保持 72.0 默认值，不参与高性价比榜快照排名
+            self.assertIsNone(models_after["mai-code-2-1"]["input_price"])
+            self.assertEqual(models_after["mai-code-2-1"]["price_source"], "价格未公开")
+            from rank_history import build_ranking_snapshot
+            from seed_data import PRESETS
+            snap = build_ranking_snapshot(list(models_after.values()), PRESETS, score_date="2026-12-29")
+            self.assertIn("mai-code-2-1", snap["presets"]["balanced"]["ranks"])
+            self.assertNotIn("mai-code-2-1", snap["presets"]["value"]["ranks"])
+
     def test_cost_score_and_rss_security(self) -> None:
         self.assertGreater(compute_cost_score(0.15, 0.60), compute_cost_score(4.0, 20.0))
         rss = """<?xml version="1.0" encoding="UTF-8"?>

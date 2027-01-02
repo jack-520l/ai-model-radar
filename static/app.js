@@ -582,6 +582,7 @@
       }
 
       for (const lm of state.models) {
+        if (lm.lock_official_price) continue;
         const cands = Array.isArray(lm.openrouter_ids) ? lm.openrouter_ids : [];
         let matched = null;
         for (const c of cands) {
@@ -1821,7 +1822,9 @@
       return cmpNullableDesc(a.weighted, b.weighted);
     };
 
-    const rankedRows = rows.slice().sort(sortFn);
+    const isValueBoard = state.activePresetId === "value";
+    const rankedRows = (isValueBoard ? rows.filter((m) => hasAnyPrice(m)) : rows).slice().sort(sortFn);
+    const unpricedValueRows = isValueBoard ? rows.filter((m) => !hasAnyPrice(m)).slice().sort(sortFn) : [];
     const insufficientRows = [];
 
     if (!rows.length) {
@@ -1925,12 +1928,12 @@
       return `<div class="cap-blocks ${isMobile ? "cap-blocks-mobile" : ""}">${colsHtml}</div>`;
     };
 
-    const renderDesktopRow = (m, rank) => {
+    const renderDesktopRow = (m, rank, naBadgeText = "") => {
       const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
       const deltaHtml = renderRankDeltaHtml(m.id);
       const rankCellHtml = rank !== null
         ? `<div class="rank-cell-stack"><span class="rank-badge ${badgeCls}">${rank}</span>${deltaHtml}</div>`
-        : `<span class="rank-na-badge" title="${esc(t("ranking.insufficientNote", { min: MIN_BLIND_FOR_RANK }))}">${esc(t("ranking.insufficientBadge"))}</span>`;
+        : `<span class="rank-na-badge" title="${esc(naBadgeText ? t("ranking.unpricedValueNote") : t("ranking.insufficientNote", { min: MIN_BLIND_FOR_RANK }))}">${esc(naBadgeText || t("ranking.insufficientBadge"))}</span>`;
       const inDock = state.dockCompareIds.includes(m.id);
       const ev = m.evidence || {};
       const highlights = evHighlights(ev);
@@ -1960,15 +1963,15 @@
       let priceLine = "";
       if (hasAnyPrice(m)) {
         if (isEn()) {
-          const priceOrigin = m.openrouter_matched_id
+          const priceOrigin = (!m.lock_official_price && m.openrouter_matched_id)
             ? `OpenRouter · ${formatContext(m.context_k)} ctx`
             : `${esc(mPriceSource(m))} · ${formatContext(m.context_k)} ctx`;
           priceLine = `<div class="primary-metric">$${Number(m.input_price).toFixed(2)} / $${Number(m.output_price).toFixed(2)} <span class="muted-sm">/1M</span></div><div class="sub-text">${priceOrigin}</div>`;
         } else {
           const pParts = priceToCnyParts(m);
-          const priceOrigin = m.openrouter_matched_id
+          const priceOrigin = (!m.lock_official_price && m.openrouter_matched_id)
             ? `API 定价 $${m.input_price}/$${m.output_price} · ${formatContext(m.context_k)}`
-            : `API 定价 · ${esc(m.price_source || "官方定价")} ($${m.input_price}/$${m.output_price})`;
+            : `${esc(m.price_source || "厂商官网价")} ($${m.input_price}/$${m.output_price}) · ${formatContext(m.context_k)}`;
           priceLine = `<div class="primary-metric" title="${esc(PRICE_ASSUMPTION_NOTE)}">入 ¥${pParts.inCny.toFixed(2)} / 出 ¥${pParts.outCny.toFixed(2)}</div><div class="sub-text">${priceOrigin}</div>`;
         }
       } else {
@@ -2004,6 +2007,12 @@
     };
 
     const desktopParts = rankedRows.map((m, idx) => renderDesktopRow(m, idx + 1));
+    if (unpricedValueRows.length) {
+      desktopParts.push(
+        `<tr class="insufficient-divider-row"><td colspan="7"><strong>${esc(t("ranking.unpricedValueTitle", { count: unpricedValueRows.length }))}</strong><div class="muted-sm" style="margin-top:2px;">${esc(t("ranking.unpricedValueNote"))}</div></td></tr>`
+      );
+      unpricedValueRows.forEach((m) => desktopParts.push(renderDesktopRow(m, null, t("ranking.noPriceShort"))));
+    }
     if (insufficientRows.length) {
       desktopParts.push(
         `<tr class="insufficient-divider-row"><td colspan="7"><strong>${esc(t("ranking.insufficientTitle", { count: insufficientRows.length }))}</strong><div class="muted-sm" style="margin-top:2px;">${esc(t("ranking.insufficientNote", { min: MIN_BLIND_FOR_RANK }))}</div></td></tr>`
@@ -2021,12 +2030,12 @@
 
     if (mobileCards) {
       const scoreShortLbl = getActivePresetName();
-      const renderMobileCard = (m, rank) => {
+      const renderMobileCard = (m, rank, naBadgeText = "") => {
         const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
         const deltaHtml = renderRankDeltaHtml(m.id);
         const rankHtml = rank !== null
           ? `<div class="rank-cell-stack"><span class="rank-badge ${badgeCls}">${rank}</span>${deltaHtml}</div>`
-          : `<span class="rank-na-badge">${esc(t("ranking.insufficientBadge"))}</span>`;
+          : `<span class="rank-na-badge">${esc(naBadgeText || t("ranking.insufficientBadge"))}</span>`;
         const inDock = state.dockCompareIds.includes(m.id);
         const priceTxt = formatPriceShort(m);
         const blindTxt = m.verified_count === 9
@@ -2086,6 +2095,12 @@
       };
 
       const mobileParts = rankedRows.map((m, idx) => renderMobileCard(m, idx + 1));
+      if (unpricedValueRows.length) {
+        mobileParts.push(
+          `<div class="m-insufficient-divider"><strong>${esc(t("ranking.unpricedValueTitle", { count: unpricedValueRows.length }))}</strong><div class="muted-sm">${esc(t("ranking.unpricedValueNote"))}</div></div>`
+        );
+        unpricedValueRows.forEach((m) => mobileParts.push(renderMobileCard(m, null, t("ranking.noPriceShort"))));
+      }
       if (insufficientRows.length) {
         mobileParts.push(
           `<div class="m-insufficient-divider"><strong>${esc(t("ranking.insufficientTitle", { count: insufficientRows.length }))}</strong><div class="muted-sm">${esc(t("ranking.insufficientNote", { min: MIN_BLIND_FOR_RANK }))}</div></div>`
@@ -2186,12 +2201,12 @@
         : `无 LMArena 文本总榜官方数据（已按已上榜专项盲测 + 下方标注的公开基准评测参与排名）`);
 
     const priceProvHtml = isEn()
-      ? (m.openrouter_matched_id
+      ? ((!m.lock_official_price && m.openrouter_matched_id)
         ? `OpenRouter Standard ID <code>${esc(m.openrouter_matched_id)}</code> (batch/free variants excluded)`
-        : (hasAnyPrice(m) ? `Source: <strong>${esc(mPriceSource(m))}</strong> ($${m.input_price}/$${m.output_price}/M)` : t("ranking.noPrice")))
-      : (m.openrouter_matched_id
+        : (hasAnyPrice(m) ? `Source: <strong>${esc(mPriceSource(m))}</strong> ($${m.input_price}/$${m.output_price}/M)` : esc(t("drawer.unpricedProv"))))
+      : ((!m.lock_official_price && m.openrouter_matched_id)
         ? `OpenRouter 正式 ID <code>${esc(m.openrouter_matched_id)}</code>（已排除 batch/free 变体）`
-        : (hasAnyPrice(m) ? `采用 <strong>${esc(m.price_source)}</strong>（$${m.input_price}/$${m.output_price}/M）` : "暂无公开 API 标准价"));
+        : (hasAnyPrice(m) ? `采用 <strong>${esc(m.price_source)}</strong>（$${m.input_price}/$${m.output_price}/M）` : esc(t("drawer.unpricedProv"))));
 
     $("#drawerBody").innerHTML = `
       <div class="evidence-box">
@@ -2219,7 +2234,7 @@
         <div class="spec-tile">
           <div class="spec-tile-label">${esc(t("drawer.specPrice"))}</div>
           <div class="spec-tile-val">${hasAnyPrice(m) ? esc(formatPriceShort(m)) : esc(t("ranking.noPriceShort"))}</div>
-          <div class="spec-tile-sub">${hasAnyPrice(m) ? (isEn() ? esc(mPriceSource(m)) : `原价 $${m.input_price} / $${m.output_price} /M`) : (isEn() ? "Unlisted" : "未公开")}</div>
+          <div class="spec-tile-sub">${hasAnyPrice(m) ? (isEn() ? esc(mPriceSource(m)) : `${esc(m.price_source || "原价")} $${m.input_price} / $${m.output_price} /M`) : esc(t("drawer.unpricedSub"))}</div>
         </div>
       </div>
 
@@ -2712,7 +2727,7 @@
       row(t("compare.rowContext"), models.map((m) => ({ raw: m.context_k, html: formatContext(m.context_k) })), "max"),
       row(t("compare.rowPrice"), models.map((m) => {
         const ap = avgPrice(m);
-        const srcTag = m.openrouter_matched_id ? (isEn() ? "OpenRouter Standard" : "OpenRouter 标准定价") : mPriceSource(m);
+        const srcTag = (!m.lock_official_price && m.openrouter_matched_id) ? (isEn() ? "OpenRouter Standard" : "OpenRouter 标准定价") : mPriceSource(m);
         if (!hasAnyPrice(m)) return { raw: ap, html: `<span class="muted-sm">${esc(t("ranking.noPrice"))}</span>` };
         if (isEn()) {
           return {
