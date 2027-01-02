@@ -16,15 +16,16 @@
       "subtab.flagship": "旗舰对比",
 
       "hero.overallTop": "综合第一",
-      "hero.valueTop": "性价比最高",
+      "hero.valueTop": "高能力中最省钱",
       "hero.domesticTop": "国内第一",
       "hero.scoreSuffix": "分",
-      "hero.valueTag": "高性价比榜首",
+      "hero.capScorePrefix": "能力",
+      "hero.cap85Note": "能力分85以上",
 
       "summary.methodologyBtn": "计分说明",
       "summary.latestNewsTag": "最新动向",
       "summary.allNewsArrow": "全部 {count} 条 →",
-      "summary.line": "{ranked} 款正式上榜 / {insufficient} 款数据不足 · 评分日期 {scoreDate} · 更新 {liveUpdated}",
+      "summary.line": "共收录 {total} 款模型（{qualified} 款盲测达标 / {insufficient} 款数据不足） · 评分日期 {scoreDate} · 更新 {liveUpdated}",
       "summary.loading": "正在加载榜单与评测数据...",
       "summary.loadError": "数据加载失败，请点击下方重试。",
 
@@ -36,6 +37,7 @@
       "ranking.filterClosed": "闭源",
       "ranking.filterDomestic": "国内",
       "ranking.filterGlobal": "海外",
+      "ranking.onlyQualified": "只看盲测达标模型",
       "ranking.searchPlaceholder": "搜索模型或厂商...",
       "ranking.sortWeighted": "按综合加权分",
       "ranking.sortElo": "按 LMArena 盲测分",
@@ -54,8 +56,8 @@
       "ranking.emptyFiltered": "没有匹配当前筛选条件的模型。",
       "ranking.loading": "正在加载实时榜单与评测数据，请稍候...",
       "ranking.insufficientBadge": "数据不足",
-      "ranking.insufficientTitle": "数据不足 · 暂不计入正式名次（{count} 款）",
-      "ranking.insufficientNote": "官方盲测覆盖少于 {min}/9，暂不参与排名，不代表模型能力较弱。",
+      "ranking.insufficientTitle": "数据不足 · 仅供参考（{count} 款）",
+      "ranking.insufficientNote": "官方盲测覆盖少于 {min}/9，暂不参与各家旗舰榜正式排名，不代表模型能力较弱。",
 
       "flagship.estimateNotice": "按本站评分估算，不代表实际体验等同。",
       "flagship.rulesLink": "查看计分与对标规则",

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="app.title">AI大模型雷达 · 实时盲测榜单与动向</title>
-  <link rel="stylesheet" href="./styles.css?v=20270102f" />
+  <link rel="stylesheet" href="./styles.css?v=20270102h" />
 </head>
 <body>
   <!-- 极简顶部导航：主导航仅保留 榜单 / 对比 / 动向 -->
@@ -96,12 +96,18 @@
           </div>
 
           <div class="toolbar">
-            <div class="segmented" id="modelFilterPills">
-              <button class="seg-btn active" data-filter="all" data-i18n="ranking.filterAll">全部</button>
-              <button class="seg-btn" data-filter="open" data-i18n="ranking.filterOpen">开源</button>
-              <button class="seg-btn" data-filter="closed" data-i18n="ranking.filterClosed">闭源</button>
-              <button class="seg-btn" data-filter="domestic" data-i18n="ranking.filterDomestic">国内</button>
-              <button class="seg-btn" data-filter="global" data-i18n="ranking.filterGlobal">海外</button>
+            <div class="toolbar-left">
+              <div class="segmented" id="modelFilterPills">
+                <button class="seg-btn active" data-filter="all" data-i18n="ranking.filterAll">全部</button>
+                <button class="seg-btn" data-filter="open" data-i18n="ranking.filterOpen">开源</button>
+                <button class="seg-btn" data-filter="closed" data-i18n="ranking.filterClosed">闭源</button>
+                <button class="seg-btn" data-filter="domestic" data-i18n="ranking.filterDomestic">国内</button>
+                <button class="seg-btn" data-filter="global" data-i18n="ranking.filterGlobal">海外</button>
+              </div>
+              <label class="qual-toggle" for="chkOnlyQualified">
+                <input type="checkbox" id="chkOnlyQualified" />
+                <span data-i18n="ranking.onlyQualified">只看盲测达标模型</span>
+              </label>
             </div>
             <div class="toolbar-right">
               <input type="search" class="search-input" id="modelSearchInput" data-i18n-placeholder="ranking.searchPlaceholder" placeholder="搜索模型或厂商..." />
@@ -127,7 +133,7 @@
                   </th>
                   <th style="width: 220px;">
                     <span data-i18n="ranking.colSource">盲测与评测来源</span>
-                    <span class="info-icon" title="盲测覆盖少于 5/9 项的模型单独列在下方数据不足区">ⓘ</span>
+                    <span class="info-icon" title="盲测覆盖少于 5/9 项的模型标注「数据不足，仅供参考」，可通过上方开关隐藏">ⓘ</span>
                   </th>
                   <th style="width: 235px;">
                     <span data-i18n="ranking.colCost">上下文与成本（每10万字）</span>
@@ -432,7 +438,7 @@
     </div>
   </footer>
 
-  <script src="./i18n.js?v=20270102f"></script>
-  <script src="./app.js?v=20270102f"></script>
+  <script src="./i18n.js?v=20270102h"></script>
+  <script src="./app.js?v=20270102h"></script>
 </body>
 </html>

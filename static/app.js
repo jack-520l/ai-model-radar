@@ -89,6 +89,7 @@
     rankingSubtab: "all", // "all" | "flagship"
     expandedBenchIds: new Set(),
     modelFilter: "all",
+    onlyQualified: false,
     modelSearch: "",
     modelSort: "weighted",
     dockCompareIds: [],
@@ -1036,12 +1037,13 @@
   }
 
   function renderSummaryStrip() {
-    const rankedCount = state.models.filter((m) => !isInsufficientData(m)).length;
-    const insuffCount = state.models.length - rankedCount;
+    const qualifiedCount = state.models.filter((m) => !isInsufficientData(m)).length;
+    const insuffCount = state.models.length - qualifiedCount;
     const scoreDate = state.dataTimestamps.score_date || "同步中";
     const liveUpdated = formatDateTime(state.dataTimestamps.live_updated_at || state.syncState.last_sync_at);
     $("#summaryLine").textContent = t("summary.line", {
-      ranked: rankedCount,
+      total: state.models.length,
+      qualified: qualifiedCount,
       insufficient: insuffCount,
       scoreDate,
       liveUpdated,
@@ -1068,16 +1070,15 @@
     }
 
     const defaultNorm = normalizeWeights(state.defaultWeights);
-    const valuePreset = state.presets.find((p) => p.id === "value");
-    const valueNorm = normalizeWeights(valuePreset ? valuePreset.weights : state.defaultWeights);
 
     const overallWinner = official
       .map((m) => ({ m, sc: computeWeightedScore(m, defaultNorm) }))
       .sort((a, b) => (b.sc ?? -1) - (a.sc ?? -1))[0];
 
-    const valueWinner = official
-      .map((m) => ({ m, sc: computeWeightedScore(m, valueNorm) }))
-      .sort((a, b) => (b.sc ?? -1) - (a.sc ?? -1))[0];
+    const budgetWinner = state.models
+      .map((m) => ({ m, cap: computeCapabilityScore(m), ap: avgPrice(m) }))
+      .filter((x) => isNum(x.cap) && x.cap >= 85 && isNum(x.ap))
+      .sort((a, b) => (a.ap - b.ap) || (b.cap - a.cap))[0];
 
     const domesticWinner = official
       .filter((m) => m.region === "国内")
@@ -1089,22 +1090,24 @@
         label: t("hero.overallTop"),
         model: overallWinner.m,
         scoreTxt: `${overallWinner.sc.toFixed(1)} ${t("hero.scoreSuffix")}`,
-        metaTxt: `${overallWinner.m.vendor} · ${overallWinner.m.verified_count}/9 盲测`,
+        metaHtml: `<span>${esc(overallWinner.m.vendor)} · ${overallWinner.m.verified_count}/9 盲测</span>`,
       },
-      valueWinner && {
+      budgetWinner && {
         label: t("hero.valueTop"),
-        model: valueWinner.m,
-        scoreTxt: `${valueWinner.sc.toFixed(1)} ${t("hero.scoreSuffix")}`,
-        metaTxt: (() => {
-          const p = priceToCnyParts(valueWinner.m);
-          return p ? `${valueWinner.m.vendor} · 入¥${p.inCny.toFixed(2)}/出¥${p.outCny.toFixed(2)}` : valueWinner.m.vendor;
+        model: budgetWinner.m,
+        scoreTxt: `${t("hero.capScorePrefix")} ${budgetWinner.cap.toFixed(1)} ${t("hero.scoreSuffix")}`,
+        refBadge: isInsufficientData(budgetWinner.m) ? t("bench.refOnlyBadge") : "",
+        metaHtml: (() => {
+          const p = priceToCnyParts(budgetWinner.m);
+          const priceStr = p ? `入¥${p.inCny.toFixed(2)} / 出¥${p.outCny.toFixed(2)}` : budgetWinner.m.vendor;
+          return `<span>${esc(priceStr)}</span><span class="hero-meta-sep"> · </span><span class="hero-meta-note">${esc(t("hero.cap85Note"))}</span>`;
         })(),
       },
       domesticWinner && {
         label: t("hero.domesticTop"),
         model: domesticWinner.m,
         scoreTxt: `${domesticWinner.sc.toFixed(1)} ${t("hero.scoreSuffix")}`,
-        metaTxt: `${domesticWinner.m.vendor} · ${domesticWinner.m.verified_count}/9 盲测`,
+        metaHtml: `<span>${esc(domesticWinner.m.vendor)} · ${domesticWinner.m.verified_count}/9 盲测</span>`,
       },
     ].filter(Boolean);
 
@@ -1116,7 +1119,8 @@
             <span class="hero-card-score">${esc(c.scoreTxt)}</span>
           </div>
           <div class="hero-card-model">${esc(c.model.name)}</div>
-          <div class="hero-card-meta">${esc(c.metaTxt)}</div>
+          <div class="hero-card-meta">${c.metaHtml}</div>
+          ${c.refBadge ? `<div class="hero-ref-row"><span class="hero-ref-badge">${esc(c.refBadge)}</span></div>` : ""}
         </button>`
       )
       .join("");
@@ -1231,6 +1235,10 @@
     else if (state.modelFilter === "domestic") rows = rows.filter((m) => m.region === "国内");
     else if (state.modelFilter === "global") rows = rows.filter((m) => m.region === "海外");
 
+    if (state.onlyQualified) {
+      rows = rows.filter((m) => !isInsufficientData(m));
+    }
+
     if (q) {
       rows = rows.filter(
         (m) => m.name.toLowerCase().includes(q) || m.vendor.toLowerCase().includes(q) || m.tagline.toLowerCase().includes(q)
@@ -1248,8 +1256,8 @@
       return cmpNullableDesc(a.weighted, b.weighted);
     };
 
-    const rankedRows = rows.filter((m) => !isInsufficientData(m)).sort(sortFn);
-    const insufficientRows = rows.filter((m) => isInsufficientData(m)).sort(sortFn);
+    const rankedRows = rows.slice().sort(sortFn);
+    const insufficientRows = [];
 
     if (!rows.length) {
       tbody.innerHTML = "";
@@ -1264,7 +1272,7 @@
       const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
       const rankCellHtml = rank !== null
         ? `<span class="rank-badge ${badgeCls}">${rank}</span>`
-        : `<span class="rank-na-badge" title="官方盲测少于 ${MIN_BLIND_FOR_RANK}/9 项，暂不计入正式名次">数据不足</span>`;
+        : `<span class="rank-na-badge" title="官方盲测少于 ${MIN_BLIND_FOR_RANK}/9 项，数据不足，仅供参考">数据不足</span>`;
       const inDock = state.dockCompareIds.includes(m.id);
       const ev = m.evidence || {};
       const highlights = Array.isArray(ev._highlights) ? ev._highlights : [];
@@ -1310,6 +1318,7 @@
           <div class="model-sub">
             <span>${esc(m.vendor)} · ${esc(m.region)}</span>
             ${m.license_type === "开源权重" ? `<span class="tag-open">开源</span>` : ""}
+            ${rank !== null && isInsufficientData(m) ? `<span class="badge badge-warn" style="font-size:10.5px;padding:1px 6px;">${esc(t("bench.refOnlyBadge"))}</span>` : ""}
             ${highlights.length && extSources.length ? `<span class="highlight-tags" style="font-size:11px;">${esc(highlights[0])}</span>` : ""}
           </div>
         </td>
@@ -1372,6 +1381,7 @@
                 <div class="model-sub">
                   <span>${esc(m.vendor)} · ${esc(m.region)}</span>
                   ${m.license_type === "开源权重" ? `<span class="tag-open">开源</span>` : ""}
+                  ${rank !== null && isInsufficientData(m) ? `<span class="badge badge-warn" style="font-size:10px;padding:1px 5px;">${esc(t("bench.refOnlyBadge"))}</span>` : ""}
                 </div>
               </div>
             </div>
@@ -1454,7 +1464,7 @@
         <span>${esc(m.vendor)} · ${esc(m.region)} · ${esc(m.license_name)}</span>
         ${isNum(weighted) ? `<span class="badge badge-primary">${esc(getActiveScoreLabel())} ${weighted.toFixed(1)}</span>` : ""}
         <span class="badge ${m.verified_count === 9 ? "badge-live" : "badge-warn"}">${m.verified_count}/9 项官方盲测 · ${9 - m.verified_count} 项补充测试</span>
-        ${isInsufficientData(m) ? `<span class="badge badge-warn">数据不足（暂不计入正式名次）</span>` : ""}
+        ${isInsufficientData(m) ? `<span class="badge badge-warn">${esc(t("bench.refOnlyBadge"))}（${m.verified_count}/9 盲测）</span>` : ""}
       </div>`;
 
     const dimsHtml = state.dimensions
@@ -1570,8 +1580,8 @@
         <p style="margin:0;">价格维度独立标记为「<strong>API 定价</strong>」（优先采用 OpenRouter 标准非折扣价，未上架国产模型采用火山引擎/百度千帆等官方定价）。页面分别展示<strong>输入 10 万字</strong>和<strong>输出 10 万字</strong>费用，${esc(PRICE_ASSUMPTION_NOTE)}。</p>
       </div>
       <div class="evidence-box">
-        <p style="margin:0 0 6px;"><strong>4. 正式排名门槛（盲测覆盖 ≥ ${MIN_BLIND_FOR_RANK}/9 项）</strong></p>
-        <p style="margin:0;">官方盲测覆盖少于 <strong>${MIN_BLIND_FOR_RANK}/9</strong>，暂不参与排名，不代表模型能力较弱。此类模型统一标记为「<strong>数据不足</strong>」并单独排在各分类榜单（含手机端卡片）下方供参考，参考得分沿用完全相同的总分公式与权重，待官方盲测补齐至 ${MIN_BLIND_FOR_RANK}/9 项后自动进入正式榜单。</p>
+        <p style="margin:0 0 6px;"><strong>4. 统一排名规则与盲测达标标注（≥ ${MIN_BLIND_FOR_RANK}/9 项）</strong></p>
+        <p style="margin:0;">综合总榜、编程与前端、数理与推理、视觉与文档、高性价比及自定义权重均纳入全部 43 款模型统一排名，总分公式与权重不变。官方盲测覆盖少于 <strong>${MIN_BLIND_FOR_RANK}/9</strong> 的模型在电脑端与手机端均醒目标注「<strong>数据不足，仅供参考</strong>」（不代表模型能力较弱）；打开工具栏「<strong>只看盲测达标模型</strong>」开关可隐藏此类模型并重新编号，切换分类时保持开关状态。首屏「综合第一」「国内第一」及「旗舰对比」仍严格仅取盲测 ≥ ${MIN_BLIND_FOR_RANK}/9 的达标模型；首屏「高能力中最省钱」覆盖全部能力分 ≥ 85 的模型，若入选模型盲测不足则同步标注「数据不足，仅供参考」。</p>
       </div>
       <div class="evidence-box">
         <p style="margin:0 0 6px;"><strong>5. 旗舰对比与国内对标规则</strong></p>
@@ -2291,6 +2301,10 @@
         $$("#modelFilterPills .seg-btn").forEach((x) => x.classList.toggle("active", x === btn));
         renderRankingTable();
       });
+    });
+    $("#chkOnlyQualified")?.addEventListener("change", (e) => {
+      state.onlyQualified = Boolean(e.target.checked);
+      renderRankingTable();
     });
     $("#modelSearchInput").addEventListener("input", (e) => { state.modelSearch = e.target.value; renderRankingTable(); });
     $("#modelSortSelect").addEventListener("change", (e) => { state.modelSort = e.target.value; renderRankingTable(); });
