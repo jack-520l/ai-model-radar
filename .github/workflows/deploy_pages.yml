@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -43,6 +43,31 @@ jobs:
 
       - name: Run unit tests and data guards
         run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Persist daily ranking snapshot (90-day rolling)
+        continue-on-error: true
+        run: |
+          if [ -n "$(git status --porcelain history/snapshots)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            TODAY=$(TZ=Asia/Shanghai date +%Y-%m-%d)
+            git pull --rebase --autostash origin main || {
+              echo "::warning::git pull --rebase failed before snapshot commit; skipping snapshot push."
+              exit 0
+            }
+            git add history/snapshots
+            if ! git diff --cached --quiet -- history/snapshots; then
+              git commit -m "chore(history): update daily ranking snapshot ${TODAY} [skip ci]" || {
+                echo "::warning::Snapshot commit failed; continuing Pages deployment."
+                exit 0
+              }
+              git push origin HEAD:main || echo "::warning::Snapshot push failed; continuing Pages deployment."
+            else
+              echo "No staged snapshot change after rebase."
+            fi
+          else
+            echo "No semantic snapshot change to commit."
+          fi
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

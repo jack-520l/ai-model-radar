@@ -14,6 +14,7 @@ import requests
 
 from collector import AutoCollector, HTTP_HEADERS, clean_summary_text, is_ai_llm_relevant
 from database import RadarDB, utc_now_iso
+from rank_history import DEFAULT_HISTORY_DIR, record_and_compute_rank_changes
 from seed_data import (
     DEFAULT_WEIGHTS,
     DIMENSIONS,
@@ -95,7 +96,9 @@ def export_static_snapshot(
     *,
     db_path: str | Path | None = None,
     output_path: str | Path | None = None,
+    history_dir: str | Path | None = None,
     skip_collect: bool = False,
+    save_history: bool = True,
     cloud_interval_minutes: int = 30,
 ) -> dict[str, Any]:
     target = Path(output_path) if output_path else DEFAULT_OUTPUT
@@ -125,6 +128,13 @@ def export_static_snapshot(
     score_dates = [m.get("arena_publish_date") for m in models_out if m.get("arena_publish_date")]
     score_date = max(score_dates) if score_dates else ""
     exported_at = utc_now_iso()
+    rank_changes = record_and_compute_rank_changes(
+        models_out,
+        PRESETS,
+        score_date=score_date,
+        history_dir=history_dir if history_dir is not None else DEFAULT_HISTORY_DIR,
+        save_snapshot=save_history,
+    )
 
     payload: dict[str, Any] = {
         "static_mode": True,
@@ -133,6 +143,7 @@ def export_static_snapshot(
             "score_date": score_date,
             "live_updated_at": sync_state.get("last_sync_at") or exported_at,
         },
+        "rank_changes": rank_changes,
         "cloud_interval_minutes": cloud_interval_minutes,
         "public_info": {
             "public_url": PUBLIC_SITE_URL,

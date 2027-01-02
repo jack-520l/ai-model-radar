@@ -61,6 +61,7 @@
     isStaticPublic: false,
     exportedAt: "",
     dataTimestamps: { score_date: "", live_updated_at: "" },
+    rankChanges: { status: "no_history", compared_score_date: "", presets: {} },
     publicInfo: {
       public_url: "https://jack-520l.github.io/ai-model-radar/",
       repo_url: "https://github.com/jack-520l/ai-model-radar",
@@ -424,6 +425,7 @@
       || state.exportedAt
       || "";
     state.dataTimestamps = { score_date: latestScoreDate, live_updated_at: liveUpdatedAt };
+    state.rankChanges = data.rank_changes || { status: "no_history", compared_score_date: "", presets: {} };
 
     const validIds = new Set(state.models.map((m) => m.id));
     state.compareIds = state.compareIds.filter((id) => validIds.has(id));
@@ -1561,10 +1563,54 @@
     }
     empty.classList.add("hidden");
 
+    const canShowRankChanges = () => (
+      state.activePresetId !== "custom" &&
+      state.modelFilter === "all" &&
+      !state.onlyQualified &&
+      !state.modelSearch.trim() &&
+      state.modelSort === "weighted"
+    );
+
+    const showChanges = canShowRankChanges();
+    const rc = state.rankChanges || { status: "no_history" };
+    const rcBar = $("#rankChangeBar");
+    if (rcBar) {
+      if (!showChanges || rc.status === "no_history") {
+        rcBar.classList.add("hidden");
+        rcBar.innerHTML = "";
+      } else if (rc.status === "rule_updated") {
+        rcBar.classList.remove("hidden");
+        rcBar.innerHTML = `<span class="badge badge-warn">${esc(t("ranking.ruleUpdatedBadge"))}</span><span>${esc(t("ranking.ruleUpdatedNote"))}</span>`;
+      } else if (rc.status === "ok" && rc.compared_score_date) {
+        rcBar.classList.remove("hidden");
+        rcBar.innerHTML = `<span>${esc(t("ranking.changeCompared", { date: rc.compared_score_date }))}</span>`;
+      } else {
+        rcBar.classList.add("hidden");
+        rcBar.innerHTML = "";
+      }
+    }
+
+    const renderRankDeltaHtml = (modelId) => {
+      if (!showChanges || rc.status !== "ok") return "";
+      const info = rc.presets?.[state.activePresetId]?.[modelId];
+      if (!info) return "";
+      if (info.status === "up" && info.delta > 0) {
+        return `<span class="rank-delta up" title="较 ${esc(rc.compared_score_date)} 上升 ${info.delta} 位">↑${info.delta}</span>`;
+      }
+      if (info.status === "down" && info.delta < 0) {
+        return `<span class="rank-delta down" title="较 ${esc(rc.compared_score_date)} 下降 ${Math.abs(info.delta)} 位">↓${Math.abs(info.delta)}</span>`;
+      }
+      if (info.status === "new") {
+        return `<span class="rank-delta new" title="较 ${esc(rc.compared_score_date)} 为新上榜模型">${esc(t("ranking.newEntry"))}</span>`;
+      }
+      return "";
+    };
+
     const renderDesktopRow = (m, rank) => {
       const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
+      const deltaHtml = renderRankDeltaHtml(m.id);
       const rankCellHtml = rank !== null
-        ? `<span class="rank-badge ${badgeCls}">${rank}</span>`
+        ? `<div class="rank-cell-stack"><span class="rank-badge ${badgeCls}">${rank}</span>${deltaHtml}</div>`
         : `<span class="rank-na-badge" title="官方盲测少于 ${MIN_BLIND_FOR_RANK}/9 项，数据不足，仅供参考">数据不足</span>`;
       const inDock = state.dockCompareIds.includes(m.id);
       const ev = m.evidence || {};
@@ -1650,8 +1696,9 @@
       const scoreShortLbl = getActivePresetName();
       const renderMobileCard = (m, rank) => {
         const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : rank === 3 ? "top3" : "";
+        const deltaHtml = renderRankDeltaHtml(m.id);
         const rankHtml = rank !== null
-          ? `<span class="rank-badge ${badgeCls}">${rank}</span>`
+          ? `<div class="rank-cell-stack"><span class="rank-badge ${badgeCls}">${rank}</span>${deltaHtml}</div>`
           : `<span class="rank-na-badge">数据不足</span>`;
         const inDock = state.dockCompareIds.includes(m.id);
         const pParts = priceToCnyParts(m);

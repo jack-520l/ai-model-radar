@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from collector import AutoCollector, validate_external_url
 from database import RadarDB
+from rank_history import DEFAULT_HISTORY_DIR, record_and_compute_rank_changes
 from seed_data import (
     DEFAULT_WEIGHTS,
     DIMENSIONS,
@@ -149,7 +150,15 @@ def make_handler(db: RadarDB, collector: AutoCollector, port: int):
             if path == "/api/bootstrap":
                 models_out = db.get_all_models()
                 score_dates = [m.get("arena_publish_date") for m in models_out if m.get("arena_publish_date")]
+                latest_score_date = max(score_dates) if score_dates else ""
                 sync_state = collector.get_sync_state()
+                rank_changes = record_and_compute_rank_changes(
+                    models_out,
+                    PRESETS,
+                    score_date=latest_score_date,
+                    history_dir=DEFAULT_HISTORY_DIR,
+                    save_snapshot=False,
+                )
                 self._send_json(
                     {
                         "models": models_out,
@@ -166,9 +175,10 @@ def make_handler(db: RadarDB, collector: AutoCollector, port: int):
                         "settings": db.get_settings(),
                         "sync_state": sync_state,
                         "data_timestamps": {
-                            "score_date": max(score_dates) if score_dates else "",
+                            "score_date": latest_score_date,
                             "live_updated_at": sync_state.get("last_sync_at") or "",
                         },
+                        "rank_changes": rank_changes,
                         "summary_stats": build_summary_stats(db),
                         "access_info": detect_lan_urls(port),
                         "public_info": PUBLIC_SITE_INFO,

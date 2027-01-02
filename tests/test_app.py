@@ -169,6 +169,7 @@ class RadarV4Tests(unittest.TestCase):
             payload = export_static_snapshot(
                 db_path=tmp_dir / "static_test.db",
                 output_path=out_json,
+                history_dir=tmp_dir / "history",
                 skip_collect=True,
                 cloud_interval_minutes=30,
             )
@@ -249,6 +250,81 @@ class RadarV4Tests(unittest.TestCase):
                 if not m.get("supports_vision", True):
                     mm = (m.get("dimensions") or {}).get("multimodal")
                     self.assertEqual(mm, 50.0, f"bootstrap.json: {m.get('id')} has supports_vision=0 but multimodal={mm}")
+
+    def test_rank_history_changes_and_retention(self) -> None:
+        from rank_history import (
+            RANKING_RULE_VERSION,
+            build_ranking_snapshot,
+            compute_rank_changes,
+            find_previous_snapshot,
+            save_daily_snapshot,
+        )
+
+        presets = [
+            {"id": "balanced", "weights": {"reasoning": 25, "coding": 25, "agent": 15, "multimodal": 15, "language": 10, "efficiency": 10}},
+        ]
+        prev_models = [
+            {"id": "m-a", "dimensions": {"reasoning": 95, "coding": 95, "agent": 95, "multimodal": 95, "language": 95, "efficiency": 70}},
+            {"id": "m-b", "dimensions": {"reasoning": 90, "coding": 90, "agent": 90, "multimodal": 90, "language": 90, "efficiency": 70}},
+            {"id": "m-c", "dimensions": {"reasoning": 85, "coding": 85, "agent": 85, "multimodal": 85, "language": 85, "efficiency": 70}},
+        ]
+        curr_models = [
+            {"id": "m-c", "dimensions": {"reasoning": 98, "coding": 98, "agent": 98, "multimodal": 98, "language": 98, "efficiency": 70}},
+            {"id": "m-a", "dimensions": {"reasoning": 92, "coding": 92, "agent": 92, "multimodal": 92, "language": 92, "efficiency": 70}},
+            {"id": "m-b", "dimensions": {"reasoning": 90, "coding": 90, "agent": 90, "multimodal": 90, "language": 90, "efficiency": 70}},
+            {"id": "m-new", "dimensions": {"reasoning": 80, "coding": 80, "agent": 80, "multimodal": 80, "language": 80, "efficiency": 70}},
+        ]
+
+        prev_snap = build_ranking_snapshot(prev_models, presets, score_date="2026-12-20", captured_date="2026-12-21", rule_version=RANKING_RULE_VERSION)
+        curr_snap = build_ranking_snapshot(curr_models, presets, score_date="2026-12-29", captured_date="2027-01-02", rule_version=RANKING_RULE_VERSION)
+
+        # 1) 升 / 降 / 持平 / 新上榜
+        diff_ok = compute_rank_changes(curr_snap, prev_snap)
+        self.assertEqual(diff_ok["status"], "ok")
+        self.assertEqual(diff_ok["compared_score_date"], "2026-12-20")
+        bal = diff_ok["presets"]["balanced"]
+        self.assertEqual(bal["m-c"]["status"], "up")
+        self.assertEqual(bal["m-c"]["delta"], 2)       # #3 -> #1
+        self.assertEqual(bal["m-a"]["status"], "down")
+        self.assertEqual(bal["m-a"]["delta"], -1)      # #1 -> #2
+        self.assertEqual(bal["m-b"]["status"], "down")
+        self.assertEqual(bal["m-b"]["delta"], -1)      # #2 -> #3
+        self.assertEqual(bal["m-new"]["status"], "new")
+        self.assertIsNone(bal["m-new"]["delta"])
+
+        # 2) 无历史
+        diff_none = compute_rank_changes(curr_snap, None)
+        self.assertEqual(diff_none["status"], "no_history")
+        self.assertEqual(diff_none["presets"], {})
+
+        # 3) 规则变更不比较，返回 rule_updated
+        old_rule_snap = build_ranking_snapshot(prev_models, presets, score_date="2026-12-20", captured_date="2026-12-21", rule_version="legacy-v0")
+        diff_rule = compute_rank_changes(curr_snap, old_rule_snap)
+        self.assertEqual(diff_rule["status"], "rule_updated")
+        self.assertEqual(diff_rule["presets"], {})
+
+        # 4) 语义去重（无变化不写新文件）+ 同日变化覆盖 + 保留 90 天且保护最近早于当前评分日期的基准快照
+        with tempfile.TemporaryDirectory() as tmp:
+            hdir = Path(tmp)
+            oldest = build_ranking_snapshot(prev_models, presets, score_date="2026-07-01", captured_date="2026-07-01")
+            ancient_baseline = build_ranking_snapshot(prev_models, presets, score_date="2026-08-15", captured_date="2026-08-15")
+            self.assertIsNotNone(save_daily_snapshot(oldest, hdir, keep_days=90))
+            self.assertIsNotNone(save_daily_snapshot(ancient_baseline, hdir, keep_days=90))
+
+            # 即使超过 90 天，最近一个早于当前 score_date (2026-12-29) 的基准快照 2026-08-15.json 必须保留，更早的 2026-07-01.json 被清理
+            self.assertIsNotNone(save_daily_snapshot(curr_snap, hdir, keep_days=90))
+            files_after_prune = sorted(p.name for p in hdir.iterdir())
+            self.assertNotIn("2026-07-01.json", files_after_prune)
+            self.assertEqual(files_after_prune, ["2026-08-15.json", "2027-01-02.json"])
+
+            # 仅时间戳（captured_date）变化、排名/分数/规则/评分日期未变时，不应写入新文件
+            same_semantic_next_day = build_ranking_snapshot(curr_models, presets, score_date="2026-12-29", captured_date="2027-01-03", rule_version=RANKING_RULE_VERSION)
+            self.assertIsNone(save_daily_snapshot(same_semantic_next_day, hdir, keep_days=90))
+            self.assertEqual(sorted(p.name for p in hdir.iterdir()), ["2026-08-15.json", "2027-01-02.json"])
+
+            found_prev = find_previous_snapshot(hdir, current_score_date="2026-12-29")
+            self.assertIsNotNone(found_prev)
+            self.assertEqual(found_prev["score_date"], "2026-08-15")
 
 
 if __name__ == "__main__":

@@ -20,3 +20,11 @@ python server.py --host 0.0.0.0 --port 8765
 ```
 
 或者在 Windows 下直接双击 `启动AI大模型雷达.bat`。
+
+## 协作与推送注意
+
+GitHub Actions 会在排名、分数、规则版本或评分数据日期发生变化时自动向 `main` 分支写入每日历史快照（`history/snapshots/YYYY-MM-DD.json`）。因此**本地推送代码前请先执行**：
+
+```bash
+git pull --rebase
+```
