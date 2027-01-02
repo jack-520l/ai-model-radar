@@ -1649,8 +1649,218 @@ a {
   padding-bottom: 0;
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.footer-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.footer-sep {
+  color: var(--border-strong);
+}
+
+.sources-back-bar {
+  display: flex;
+  align-items: center;
+}
+
+/* 首屏三张动态结论卡 */
+.hero-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hero-card {
+  appearance: none;
+  text-align: left;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: 13px 16px;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  transition: border-color 0.15s, transform 0.12s;
+  color: var(--text);
+}
+
+.hero-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.hero-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.hero-card-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.hero-card-score {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hero-card-model {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-card-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 榜单子标签切换：全部模型 / 旗舰对比 */
+.subtab-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.subtab-segmented .seg-btn {
+  padding: 6px 15px;
+  font-size: 13px;
+}
+
+.subtab-hint {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.subpanel {
+  display: none;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.subpanel.active {
+  display: flex;
+}
+
+.flagship-card-header {
+  padding: 18px 22px 0;
+  margin-bottom: 14px;
+}
+
+/* 国内对标默认折叠卡片网格 */
+.bench-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.bench-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-hover);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.bench-card-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bench-card-left {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bench-model-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.bench-vs-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.bench-diff-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.bench-tags-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.bench-expand-body {
+  padding-top: 9px;
+  border-top: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.bench-price-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: var(--text-secondary);
 }
 
 @media (max-width: 960px) {
@@ -1661,7 +1871,8 @@ a {
   .verdict-grid,
   .drawer-spec-grid,
   .pros-cons-grid,
-  .board-grid-mini {
+  .board-grid-mini,
+  .bench-cards-grid {
     grid-template-columns: 1fr;
   }
   .info-strip-news {
@@ -1687,7 +1898,7 @@ a {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 10px 12px 8px;
+    padding: 8px 12px 7px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
   }
@@ -1728,7 +1939,7 @@ a {
     top: 0;
     z-index: 40;
     width: 100%;
-    padding: 8px 26px 8px 12px;
+    padding: 6px 12px;
     gap: 6px;
     background: color-mix(in srgb, var(--surface) 95%, transparent);
     backdrop-filter: blur(10px);
@@ -1737,14 +1948,6 @@ a {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
-    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
-  }
-
-  .nav-tabs.scrolled-end {
-    padding-right: 12px;
-    -webkit-mask-image: none;
-    mask-image: none;
   }
 
   .nav-tabs::-webkit-scrollbar {
@@ -1752,25 +1955,33 @@ a {
   }
 
   .nav-tab {
-    flex: 0 0 auto;
+    flex: 1 1 0;
     text-align: center;
-    padding: 6px 11px;
+    padding: 5px 10px;
     font-size: 13px;
     white-space: nowrap;
   }
 
-  #panel-flagship .board-card > .card-header {
-    padding: 14px 12px 0;
+  .flagship-card-header {
+    padding: 13px 12px 0;
     margin-bottom: 4px;
   }
 
-  /* 页面容器与防横向溢出 */
+  /* 页面容器与首屏紧凑布局（确保 375px 第一屏可见榜单开头） */
   .container {
-    padding: 12px 12px 28px;
+    padding: 8px 12px 26px;
+  }
+
+  .tab-panel {
+    gap: 8px;
+  }
+
+  .subpanel {
+    gap: 10px;
   }
 
   .card {
-    padding: 14px;
+    padding: 12px;
   }
 
   .board-card {
@@ -1778,7 +1989,59 @@ a {
   }
 
   .info-strip {
-    gap: 8px;
+    gap: 4px;
+    font-size: 11.5px;
+    padding: 0 2px;
+  }
+
+  .hero-cards-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .hero-card {
+    padding: 6px 6px;
+    border-radius: 10px;
+    gap: 2px;
+  }
+
+  .hero-card-top {
+    gap: 3px;
+  }
+
+  .hero-card-label {
+    font-size: 9.5px;
+    padding: 1px 4px;
+  }
+
+  .hero-card-score {
+    font-size: 10px;
+  }
+
+  .hero-card-model {
+    font-size: 12px;
+    margin-top: 1px;
+  }
+
+  .hero-card-meta {
+    font-size: 10px;
+  }
+
+  .subtab-bar {
+    gap: 6px;
+  }
+
+  .subtab-segmented {
+    width: auto !important;
+  }
+
+  .subtab-segmented .seg-btn {
+    padding: 4px 12px;
+    font-size: 12.5px;
+  }
+
+  .subtab-hint {
+    font-size: 11.5px;
   }
 
   .info-strip-news {
@@ -1796,9 +2059,41 @@ a {
     white-space: nowrap;
   }
 
-  .scenario-row,
+  .scenario-row {
+    padding: 8px 10px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .scenario-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .scenario-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .preset-btn {
+    flex-shrink: 0;
+    padding: 4px 9px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  #btnToggleWeights {
+    flex-shrink: 0;
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+
   .toolbar {
-    padding: 12px;
+    padding: 8px 10px;
+    gap: 7px;
   }
 
   .segmented {
@@ -1810,13 +2105,16 @@ a {
 
   .seg-btn {
     flex: 1 1 auto;
-    padding: 5px 8px;
+    padding: 4px 7px;
     font-size: 12px;
     text-align: center;
   }
 
   .toolbar-right {
     width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 124px;
+    gap: 6px;
   }
 
   .search-input.wide,
@@ -1824,6 +2122,8 @@ a {
   .toolbar-right .select-input {
     min-width: 0;
     width: 100%;
+    padding: 5px 9px;
+    font-size: 12.5px;
   }
 
   /* 2. 榜单：表格改为卡片，无需左右滑动 */

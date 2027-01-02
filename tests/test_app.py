@@ -180,7 +180,9 @@ class RadarV4Tests(unittest.TestCase):
 
         index_html = (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="./styles.css', index_html)
+        self.assertIn('src="./i18n.js', index_html)
         self.assertIn('src="./app.js', index_html)
+        self.assertTrue((BASE_DIR / "static" / "i18n.js").is_file())
         for m in INITIAL_MODELS:
             blob = " ".join([m.get("tagline", ""), *m.get("pros", []), *m.get("cons", [])])
             self.assertNotIn("10/10", blob, f"{m['id']} still contains hardcoded 10/10")
