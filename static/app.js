@@ -86,7 +86,12 @@
     summaryStats: {},
     accessInfo: { local_url: "http://127.0.0.1:8765", primary_lan_url: "http://127.0.0.1:8765", lan_urls: [], port: 8765 },
     activeTab: "ranking",
-    rankingSubtab: "all", // "all" | "flagship"
+    rankingSubtab: "all", // "all" | "flagship" | "domestic-bench"
+    pickerOpen: false,
+    pickerUse: "overall", // "overall" | "coding" | "writing" | "vision" | "reasoning" | "agent"
+    pickerBudget: "any", // "any" | "mid" | "cheap"
+    pickerRegion: "any", // "any" | "domestic"
+    pickerIncludeInsuff: false,
     expandedBenchIds: new Set(),
     modelFilter: "all",
     onlyQualified: false,
@@ -1023,6 +1028,7 @@
     renderSyncBanner();
     renderSummaryStrip();
     renderHeroCards();
+    renderPickerPanel();
     renderPresetsAndSliders();
     renderRankingTable();
     renderFlagshipTab();
@@ -1154,6 +1160,266 @@
 
     box.querySelectorAll("[data-hero-id]").forEach((btn) => {
       btn.addEventListener("click", () => openModelDrawer(btn.dataset.heroId));
+    });
+  }
+
+  const PICKER_USE_META = {
+    overall: { label: "日常综合", dimKey: null, scoreLabel: "综合得分", requireVision: false },
+    coding: { label: "写代码", dimKey: "coding", scoreLabel: "编程分", requireVision: false },
+    writing: { label: "中文写作", dimKey: "language", scoreLabel: "语言分", requireVision: false },
+    vision: { label: "图片与文档", dimKey: "multimodal", scoreLabel: "多模态分", requireVision: true },
+    reasoning: { label: "数理推理", dimKey: "reasoning", scoreLabel: "推理分", requireVision: false },
+    agent: { label: "Agent", dimKey: "agent", scoreLabel: "Agent分", requireVision: false },
+  };
+  const PICKER_BUDGET_LIMITS = { any: Infinity, mid: 4.0, cheap: 1.5 };
+  const PICKER_DIM_NAMES = {
+    reasoning: "数理推理",
+    coding: "编程与前端",
+    agent: "Agent执行",
+    multimodal: "图片与文档",
+    language: "中文与写作",
+    efficiency: "价格与性价比",
+  };
+
+  function renderPickerPanel() {
+    const panel = $("#pickerPanel");
+    const btn = $("#btnTogglePicker");
+    if (!panel) return;
+    panel.classList.toggle("hidden", !state.pickerOpen);
+    if (btn) btn.setAttribute("aria-expanded", state.pickerOpen ? "true" : "false");
+    if (!state.pickerOpen) return;
+
+    const metaEl = $("#pickerResultMeta");
+    const cardsEl = $("#pickerResultCards");
+    if (!metaEl || !cardsEl) return;
+
+    if (state.loadStatus !== "ready" || !state.models.length) {
+      metaEl.textContent = "正在加载模型数据...";
+      cardsEl.innerHTML = "";
+      return;
+    }
+
+    const useCfg = PICKER_USE_META[state.pickerUse] || PICKER_USE_META.overall;
+    const budgetMax = PICKER_BUDGET_LIMITS[state.pickerBudget] ?? Infinity;
+    const defaultNorm = normalizeWeights(state.defaultWeights);
+
+    let pool = state.models.map((m) => {
+      const overallScore = computeWeightedScore(m, defaultNorm);
+      const targetScore = useCfg.dimKey ? Number(m.dimensions?.[useCfg.dimKey]) : overallScore;
+      const ap = avgPrice(m);
+      return { m, overallScore, targetScore, ap };
+    });
+
+    if (!state.pickerIncludeInsuff) {
+      pool = pool.filter((x) => !isInsufficientData(x.m));
+    }
+    if (useCfg.requireVision) {
+      pool = pool.filter((x) => Boolean(x.m.supports_vision) && x.m.evidence?.dim_multimodal?.source !== "unsupported");
+    }
+    if (Number.isFinite(budgetMax)) {
+      pool = pool.filter((x) => isNum(x.ap) && x.ap <= budgetMax);
+    }
+    if (state.pickerRegion === "domestic") {
+      pool = pool.filter((x) => x.m.region === "国内");
+    }
+    pool = pool.filter((x) => isNum(x.targetScore));
+    pool.sort((a, b) => (b.targetScore - a.targetScore) || ((a.ap ?? Infinity) - (b.ap ?? Infinity)));
+
+    const top3 = pool.slice(0, 3);
+    const budgetLabel = state.pickerBudget === "cheap"
+      ? "省钱（约≤¥1.08/10万字，综合价按输入75%、输出25%计算）"
+      : state.pickerBudget === "mid"
+        ? "适中（约≤¥2.88/10万字，综合价按输入75%、输出25%计算）"
+        : "不限预算";
+    const regionLabel = state.pickerRegion === "domestic" ? "仅国内" : "不限地区";
+    const scopeLabel = state.pickerIncludeInsuff ? "含数据不足模型" : "仅盲测达标（≥5/9）";
+    const visionNote = useCfg.requireVision ? " · 已排除不支持图片的模型" : "";
+
+    if (!top3.length) {
+      metaEl.textContent = `当前条件（${useCfg.label} · ${budgetLabel} · ${regionLabel} · ${scopeLabel}${visionNote}）下暂无匹配模型。`;
+      cardsEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:20px 12px;">暂无符合条件的模型，可尝试放宽预算或开启「包含数据不足模型」。</div>`;
+      return;
+    }
+
+    const countNote = pool.length < 3 ? `符合条件的模型共 ${pool.length} 款（不足 3 款，已全部展示）` : `共筛选出 ${pool.length} 款符合条件的模型，按「${useCfg.scoreLabel}」推荐前 3 款`;
+    metaEl.textContent = `${countNote} · ${budgetLabel} · ${regionLabel} · ${scopeLabel}${visionNote}`;
+
+    const calcMedian = (vals) => {
+      const sorted = vals.filter(isNum).map(Number).sort((a, b) => a - b);
+      if (!sorted.length) return null;
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    };
+
+    const ABILITY_KEYS = ["reasoning", "coding", "agent", "multimodal", "language"];
+    const ABILITY_SHORT = {
+      reasoning: "推理",
+      coding: "编程",
+      agent: "Agent",
+      multimodal: "多模态",
+      language: "中文写作",
+    };
+
+    const poolMedians = {};
+    ABILITY_KEYS.forEach((k) => {
+      poolMedians[k] = calcMedian(pool.map((x) => x.m.dimensions?.[k]));
+    });
+    const poolMedianPrice = calcMedian(pool.map((x) => x.ap));
+
+    const topN = top3.length;
+    const pricedTop = top3.map((x) => x.ap).filter(isNum);
+    const minTopPrice = pricedTop.length ? Math.min(...pricedTop) : Infinity;
+    const maxTopPrice = pricedTop.length ? Math.max(...pricedTop) : -Infinity;
+    const maxTopOverall = Math.max(...top3.map((x) => (isNum(x.overallScore) ? x.overallScore : -Infinity)));
+
+    const buildReason = (item, idx) => {
+      const m = item.m;
+      const advantages = [];
+
+      if (idx === 0) {
+        advantages.push(topN > 1 ? `${topN} 款中${useCfg.scoreLabel}最高` : `当前条件下${useCfg.scoreLabel}领先`);
+      }
+
+      if (topN > 1 && isNum(item.ap) && Math.abs(item.ap - minTopPrice) < 1e-6 && maxTopPrice > minTopPrice + 0.01) {
+        const sameMinCount = top3.filter((x) => isNum(x.ap) && Math.abs(x.ap - minTopPrice) < 1e-6).length;
+        advantages.push(sameMinCount === 1 ? `${topN} 款中价格最低` : "价格并列最低");
+      }
+
+      if (useCfg.dimKey && topN > 1 && isNum(item.overallScore) && Math.abs(item.overallScore - maxTopOverall) < 0.05) {
+        const sameMaxCount = top3.filter((x) => isNum(x.overallScore) && Math.abs(x.overallScore - maxTopOverall) < 0.05).length;
+        if (sameMaxCount === 1) advantages.push("综合得分最高");
+      }
+
+      // 找出该模型在推荐组中领先幅度最大的非主目标能力项
+      if (topN > 1 && advantages.length < 2) {
+        let bestLead = null;
+        ABILITY_KEYS.forEach((k) => {
+          if (k === useCfg.dimKey) return;
+          const myVal = Number(m.dimensions?.[k]);
+          if (!isNum(myVal)) return;
+          const others = top3.filter((x) => x.m.id !== m.id).map((x) => Number(x.m.dimensions?.[k])).filter(isNum);
+          if (!others.length) return;
+          const maxOther = Math.max(...others);
+          const lead = myVal - maxOther;
+          if (lead > 0.05 && (!bestLead || lead > bestLead.lead)) {
+            bestLead = { k, lead };
+          }
+        });
+        if (bestLead) {
+          advantages.push(`${ABILITY_SHORT[bestLead.k]}分最高`);
+        }
+      }
+
+      if (advantages.length < 2 && m.verified_count === 9) {
+        const allNine = top3.every((x) => x.m.verified_count === 9);
+        if (!allNine) advantages.push("全 9 项盲测覆盖最完整");
+      }
+
+      if (advantages.length < 2 && m.region === "国内" && state.pickerRegion !== "domestic") {
+        const domCount = top3.filter((x) => x.m.region === "国内").length;
+        if (domCount === 1) advantages.push("唯一国内模型");
+      }
+
+      if (advantages.length < 2) {
+        const bestOwn = ABILITY_KEYS
+          .filter((k) => k !== useCfg.dimKey)
+          .map((k) => ({ k, diff: Number(m.dimensions?.[k] || 0) - Number(poolMedians[k] || 0) }))
+          .sort((a, b) => b.diff - a.diff)[0];
+        if (bestOwn && bestOwn.diff > 3.0) {
+          advantages.push(`${ABILITY_SHORT[bestOwn.k]}明显高于同类均线`);
+        }
+      }
+
+      const finalAdv = advantages.slice(0, 2);
+      if (finalAdv.length && topN > 1 && !finalAdv[0].includes(`${topN} 款`) && !finalAdv[0].includes("均线")) {
+        finalAdv[0] = `${topN} 款中${finalAdv[0]}`;
+      }
+      return `${finalAdv.join("，")}。`;
+    };
+
+    const buildWeakness = (item) => {
+      const m = item.m;
+      const isPriceClearlyHigh = state.pickerBudget === "any" && isNum(item.ap) && (
+        (isNum(poolMedianPrice) && item.ap >= poolMedianPrice * 2.5) || item.ap >= 12.0
+      );
+
+      let worst = null;
+      ABILITY_KEYS.forEach((k) => {
+        const v = Number(m.dimensions?.[k]);
+        const med = poolMedians[k];
+        if (!isNum(v) || !isNum(med)) return;
+        const diff = v - med;
+        if (diff < -0.05 && (!worst || diff < worst.diff)) {
+          worst = { k, v, med, diff };
+        }
+      });
+
+      if (!worst) {
+        return isPriceClearlyHigh
+          ? "没有明显能力短板，但 API 价格明显偏高。"
+          : "没有明显短板。";
+      }
+
+      const baseWeak = (!m.supports_vision || m.evidence?.dim_multimodal?.source === "unsupported") && worst.k === "multimodal"
+        ? "不支持图像输入（多模态按基线 50 分计）"
+        : `${ABILITY_SHORT[worst.k]}相对偏弱（低于同类模型中位数 ${Math.abs(worst.diff).toFixed(1)} 分）`;
+
+      return isPriceClearlyHigh ? `${baseWeak}，且 API 价格明显偏高。` : `${baseWeak}。`;
+    };
+
+    cardsEl.innerHTML = top3
+      .map((item, idx) => {
+        const m = item.m;
+        const rank = idx + 1;
+        const badgeCls = rank === 1 ? "top1" : rank === 2 ? "top2" : "top3";
+        const p = priceToCnyParts(m);
+        const blendedCny = isNum(item.ap) ? item.ap * TOKENS_PER_100K_CHARS_M * USD_TO_CNY : null;
+        const priceTxt = p
+          ? `入 ¥${p.inCny.toFixed(2)} / 出 ¥${p.outCny.toFixed(2)}（每10万字）· 综合约 ¥${blendedCny.toFixed(2)}（按输入75%、输出25%计算）`
+          : "暂无公开标准价";
+        const inDock = state.dockCompareIds.includes(m.id);
+        const isInsuff = isInsufficientData(m);
+        return `<article class="picker-card">
+          <div class="picker-card-top">
+            <div class="picker-card-title">
+              <span class="rank-badge ${badgeCls}">${rank}</span>
+              <div class="picker-card-name-wrap">
+                <button class="model-name-btn" data-detail="${esc(m.id)}">${esc(m.name)}</button>
+                <div class="model-sub">
+                  <span>${esc(m.vendor)} · ${esc(m.region)} · ${m.verified_count}/9 盲测</span>
+                  ${isInsuff ? `<span class="badge badge-warn" style="font-size:10px;padding:1px 5px;">${esc(t("bench.refOnlyBadge"))}</span>` : ""}
+                </div>
+              </div>
+            </div>
+            <div class="picker-card-score">
+              <div class="picker-score-num">${item.targetScore.toFixed(1)}</div>
+              <div class="picker-score-lbl">${esc(useCfg.scoreLabel)}</div>
+            </div>
+          </div>
+          <div class="picker-card-price">${esc(priceTxt)}</div>
+          <div class="picker-card-notes">
+            <div class="picker-note-item picker-note-pro"><strong>${esc(t("picker.reasonLabel"))}：</strong>${esc(buildReason(item, idx))}</div>
+            <div class="picker-note-item picker-note-con"><strong>${esc(t("picker.weaknessLabel"))}：</strong>${esc(buildWeakness(item))}</div>
+          </div>
+          <div class="picker-card-foot">
+            <span class="muted-sm">${isNum(item.overallScore) ? `综合 ${item.overallScore.toFixed(1)} 分` : ""}</span>
+            <div class="m-rank-actions">
+              <button class="btn btn-xs" data-detail="${esc(m.id)}">详情</button>
+              <button class="btn btn-xs ${inDock ? "btn-compare-added" : ""}" data-toggle-dock="${esc(m.id)}">${inDock ? "已选" : "对比"}</button>
+            </div>
+          </div>
+        </article>`;
+      })
+      .join("");
+
+    cardsEl.querySelectorAll("[data-detail]").forEach((el) => {
+      el.addEventListener("click", () => openModelDrawer(el.dataset.detail));
+    });
+    cardsEl.querySelectorAll("[data-toggle-dock]").forEach((el) => {
+      el.addEventListener("click", () => {
+        toggleDockCompare(el.dataset.toggleDock);
+        renderPickerPanel();
+      });
     });
   }
 
@@ -2302,6 +2568,39 @@
     }
     $$(".nav-tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
     $$("#rankingSubtabs [data-subtab]").forEach((b) => b.addEventListener("click", () => switchSubtab(b.dataset.subtab)));
+    $("#btnTogglePicker")?.addEventListener("click", () => {
+      state.pickerOpen = !state.pickerOpen;
+      renderPickerPanel();
+    });
+    $("#btnClosePicker")?.addEventListener("click", () => {
+      state.pickerOpen = false;
+      renderPickerPanel();
+    });
+    $$("#pickerUsePills [data-use]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.pickerUse = b.dataset.use;
+        $$("#pickerUsePills [data-use]").forEach((x) => x.classList.toggle("active", x === b));
+        renderPickerPanel();
+      });
+    });
+    $$("#pickerBudgetPills [data-budget]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.pickerBudget = b.dataset.budget;
+        $$("#pickerBudgetPills [data-budget]").forEach((x) => x.classList.toggle("active", x === b));
+        renderPickerPanel();
+      });
+    });
+    $$("#pickerRegionPills [data-region]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.pickerRegion = b.dataset.region;
+        $$("#pickerRegionPills [data-region]").forEach((x) => x.classList.toggle("active", x === b));
+        renderPickerPanel();
+      });
+    });
+    $("#chkPickerIncludeInsuff")?.addEventListener("change", (e) => {
+      state.pickerIncludeInsuff = Boolean(e.target.checked);
+      renderPickerPanel();
+    });
     $("#btnFooterSources")?.addEventListener("click", (e) => { e.preventDefault(); switchTab("sources"); });
     $("#btnBackFromSources")?.addEventListener("click", () => switchTab("ranking"));
     const openGuide = (e) => {

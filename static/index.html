@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="app.title">AI大模型雷达 · AI大模型榜单与对比</title>
-  <link rel="stylesheet" href="./styles.css?v=20270102l" />
+  <link rel="stylesheet" href="./styles.css?v=20270102n" />
 </head>
 <body>
   <!-- 极简顶部导航：主导航仅保留 榜单 / 对比 / 动向 -->
@@ -70,18 +70,78 @@
       <!-- 首屏三张动态结论卡：综合第一 / 性价比最高 / 国内第一 -->
       <div class="hero-cards-grid" id="heroSummaryCards" aria-label="正式榜三大首选结论"></div>
 
-      <!-- 榜单子标签切换：全部模型 / 旗舰对比 -->
+      <!-- 榜单子标签切换：全部模型 / 旗舰对比 / 国内对标 + 帮我选入口 -->
       <div class="subtab-bar">
-        <div class="segmented subtab-segmented" id="rankingSubtabs" role="tablist" aria-label="榜单视图切换">
-          <button type="button" class="seg-btn active" data-subtab="all" data-i18n="subtab.all">全部模型</button>
-          <button type="button" class="seg-btn" data-subtab="flagship" data-i18n="subtab.flagship">旗舰对比</button>
-          <button type="button" class="seg-btn" data-subtab="domestic-bench" data-i18n="subtab.domesticBench">国内对标</button>
+        <div class="subtab-bar-left">
+          <div class="segmented subtab-segmented" id="rankingSubtabs" role="tablist" aria-label="榜单视图切换">
+            <button type="button" class="seg-btn active" data-subtab="all" data-i18n="subtab.all">全部模型</button>
+            <button type="button" class="seg-btn" data-subtab="flagship" data-i18n="subtab.flagship">旗舰对比</button>
+            <button type="button" class="seg-btn" data-subtab="domestic-bench" data-i18n="subtab.domesticBench">国内对标</button>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm picker-entry-btn" id="btnTogglePicker" aria-expanded="false">
+            <span data-i18n="picker.openBtn">帮我选</span>
+          </button>
         </div>
         <span class="subtab-hint hidden" id="flagshipInlineNotice">
           <span data-i18n="flagship.estimateNotice">按本站评分估算，不代表实际体验等同。</span>
           <button type="button" class="text-link" id="btnFlagshipRules" data-i18n="flagship.rulesLink">查看计分与对标规则</button>
         </span>
       </div>
+
+      <!-- 帮我选交互推荐面板（点击“帮我选”展开） -->
+      <section class="card picker-panel hidden" id="pickerPanel" aria-label="帮我选模型">
+        <div class="picker-head">
+          <div>
+            <h2 class="card-title" data-i18n="picker.title">3 步帮我选模型</h2>
+            <p class="card-desc" data-i18n="picker.desc">按用途、预算与地区从当前真实评分中筛选最合适的 3 款模型。</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" id="btnClosePicker" data-i18n="picker.closeBtn">收起</button>
+        </div>
+
+        <div class="picker-questions">
+          <div class="picker-q-row">
+            <span class="picker-q-label" data-i18n="picker.qUse">1. 主要用途</span>
+            <div class="pill-group" id="pickerUsePills">
+              <button type="button" class="pill active" data-use="overall">日常综合</button>
+              <button type="button" class="pill" data-use="coding">写代码</button>
+              <button type="button" class="pill" data-use="writing">中文写作</button>
+              <button type="button" class="pill" data-use="vision">图片与文档</button>
+              <button type="button" class="pill" data-use="reasoning">数理推理</button>
+              <button type="button" class="pill" data-use="agent">Agent</button>
+            </div>
+          </div>
+
+          <div class="picker-q-row">
+            <span class="picker-q-label" data-i18n="picker.qBudget">2. 预算范围</span>
+            <div class="picker-region-wrap">
+              <div class="pill-group" id="pickerBudgetPills">
+                <button type="button" class="pill active" data-budget="any" data-i18n="picker.budgetAny">不限</button>
+                <button type="button" class="pill" data-budget="mid" data-i18n="picker.budgetMid">适中（约≤¥2.88/10万字）</button>
+                <button type="button" class="pill" data-budget="cheap" data-i18n="picker.budgetCheap">省钱（约≤¥1.08/10万字）</button>
+              </div>
+              <span class="muted-sm" data-i18n="picker.budgetHint">综合价按输入75%、输出25%计算</span>
+            </div>
+          </div>
+
+          <div class="picker-q-row picker-q-row-last">
+            <span class="picker-q-label" data-i18n="picker.qRegion">3. 地区偏好</span>
+            <div class="picker-region-wrap">
+              <div class="pill-group" id="pickerRegionPills">
+                <button type="button" class="pill active" data-region="any" data-i18n="picker.regionAny">不限</button>
+                <button type="button" class="pill" data-region="domestic" data-i18n="picker.regionDomestic">仅国内</button>
+              </div>
+              <label class="qual-toggle" for="chkPickerIncludeInsuff">
+                <input type="checkbox" id="chkPickerIncludeInsuff" class="qual-switch-input" role="switch" />
+                <span class="qual-switch-track" aria-hidden="true"></span>
+                <span data-i18n="picker.includeInsuff">包含数据不足模型（<5/9）</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="picker-result-meta" id="pickerResultMeta"></div>
+        <div class="picker-cards-grid" id="pickerResultCards"></div>
+      </section>
 
       <!-- 子视图 A：全部模型排行榜 -->
       <div class="subpanel active" id="subpanel-all">
@@ -495,7 +555,7 @@
     </div>
   </footer>
 
-  <script src="./i18n.js?v=20270102l"></script>
-  <script src="./app.js?v=20270102l"></script>
+  <script src="./i18n.js?v=20270102n"></script>
+  <script src="./app.js?v=20270102n"></script>
 </body>
 </html>
